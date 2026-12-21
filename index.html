@@ -151,25 +151,20 @@ body {
 .heading-btn { background: white; color: #3b82f6; }
 .share-btn { background: #3b82f6; color: white; }
 
-/* ☔ 雨量カラーバー（凡例）のデザイン */
-#rainLegend {
-  display: none; position: absolute; bottom: 75px; left: 15px; z-index: 2000;
-  background: rgba(255, 255, 255, 0.95); padding: 10px; border-radius: 10px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2); font-size: 11px; line-height: 1.6; color: #333;
+/* 表示中の凡例を地図の高さに合わせてまとめる */
+#legendPanel {
+  position: absolute; top: 10px; left: 10px; z-index: 800;
+  max-width: min(210px, 65%); max-height: max(104px, calc(100% - 200px)); overflow-y: auto; background: rgba(255,255,255,.96);
+  color: #1e293b; border-radius: 10px; box-shadow: 0 2px 10px #0003;
+  font-size: 12px; line-height: 1.6;
 }
+#legendPanel summary { position: sticky; top: 0; z-index: 1; background: white; padding: 10px 14px; cursor: pointer; font-weight: bold; }
+#legendPanel { overscroll-behavior: contain; }
+.legend-list > div { display: none; padding: 10px; border-top: 1px solid #ddd; }
 .legend-row { display: flex; align-items: center; }
 .legend-color { width: 14px; height: 14px; border-radius: 3px; margin-right: 8px; display: inline-block; }
 
-/* 🗾 ハザードマップ凡例 */
-.hazard-legend {
-  display: none; position: absolute; left: 15px; z-index: 2000;
-  background: rgba(255,255,255,0.95); padding: 10px; border-radius: 10px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2); font-size: 11px; line-height: 1.7; color: #333;
-  max-width: 200px;
-}
-#floodLegend { bottom: 220px; }
-#sedimentLegend { bottom: 370px; }
-#tsunamiLegend { bottom: 460px; }
+
 
 /* 情報パネル類 */
 .route-info-panel {
@@ -353,6 +348,9 @@ body {
     <button class="map-floating-btn" style="background:#f59e0b;color:white;" onclick="addCurrentLocationToFavorite()">⭐ 現在地を登録</button>
   </div>
 
+  <details id="legendPanel" hidden open>
+    <summary>凡例</summary>
+    <div class="legend-list">
   <!-- ☔ 雨量のカラーバー（凡例） -->
   <div id="rainLegend">
     <div style="font-weight:bold; margin-bottom:6px; border-bottom:1px solid #ddd; padding-bottom:4px;">雨量 (mm/h)</div>
@@ -396,6 +394,9 @@ body {
     <div class="legend-row"><span class="legend-color" style="background:#ff0000; opacity:0.6;"></span>10.0m以上</div>
     <div style="margin-top:4px; font-size:10px; color:#888;">出典: 国土地理院</div>
   </div>
+
+    </div>
+  </details>
 
   <div id="routeInfo" class="route-info-panel" style="flex-direction:column;">
     <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
@@ -631,6 +632,7 @@ function initMap(){
     const legendId = hazardLegendMap[ev.name];
     if (legendId) {
       legendRefCount[legendId] = (legendRefCount[legendId] || 0) + 1;
+      document.getElementById('legendPanel').hidden = false;
       document.getElementById(legendId).style.display = 'block';
     }
   });
@@ -638,6 +640,7 @@ function initMap(){
     const legendId = hazardLegendMap[ev.name];
     if (legendId) {
       legendRefCount[legendId] = Math.max(0, (legendRefCount[legendId] || 1) - 1);
+      document.getElementById('legendPanel').hidden = !Object.values(legendRefCount).some(Boolean);
       if (legendRefCount[legendId] === 0) document.getElementById(legendId).style.display = 'none';
     }
   });
