@@ -53,16 +53,17 @@ body {
 
 .tabs { display: flex; background: #f3f4f6; padding: 4px; border-radius: 10px; }
 .tab-btn {
-  flex: 1; text-align: center; padding: 12px 2px; font-size: 11px; font-weight: bold;
-  color: #6b7280; border: none; background: transparent; border-radius: 8px; cursor: pointer; transition: all 0.2s;
+  flex: 1; text-align: center; padding: 10px 1px; font-size: clamp(12px, 3.5vw, 15px); font-weight: bold;
+  color: #475569; border: none; background: transparent; border-radius: 8px; cursor: pointer; transition: all 0.2s;
   min-height: 44px; -webkit-tap-highlight-color: transparent;
 }
-.tab-btn.active { background: #ffffff; color: #2563eb; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+.tab-btn.active { background: #1d4ed8; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
 
 .search-group { display: flex; flex-direction: column; gap: 6px; }
 .search-row { display: flex; gap: 8px; align-items: center; }
 .search-label { font-size: 12px; font-weight: bold; color: #4b5563; width: 36px; text-align: center; }
 .search-row input {
+  min-width: 0;
   flex: 1; margin: 0; padding: 12px 14px; font-size: 16px;
   border-radius: 8px; border: 1px solid #d1d5db; box-sizing: border-box; background: #f9fafb; outline: none;
   min-height: 44px;
@@ -70,7 +71,7 @@ body {
 .search-row input:focus { border-color: #3b82f6; background: #ffffff; }
 
 /* 検索ボックスに×ボタン */
-.search-input-wrapper { position: relative; flex: 1; display: flex; align-items: center; }
+.search-input-wrapper { min-width: 0; position: relative; flex: 1; display: flex; align-items: center; }
 .search-input-wrapper input { flex: 1; padding-right: 32px; }
 .clear-input-btn {
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
@@ -90,8 +91,13 @@ body {
 
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 .slider-box { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 13px; color: #4b5563; font-weight: bold; }
-.slider-box input[type="range"] { flex: 1; margin: 0; accent-color: #3b82f6; }
+.slider-box input[type="range"] { min-width: 0; width: 0; flex: 1; margin: 0; accent-color: #3b82f6; }
 .logout-btn { padding: 10px 14px; font-size: 13px; border-radius: 8px; background: #f3f4f6; color: #ef4444; border: 1px solid #d1d5db; font-weight: bold; min-height: 44px; -webkit-tap-highlight-color: transparent; }
+
+@media (max-width: 480px) {
+  .top-header { padding: calc(8px + env(safe-area-inset-top)) 8px 6px; gap: 6px; }
+  .settings-row { gap: 8px; }
+}
 
 /* マップ領域 */
 #map-container {
@@ -257,20 +263,20 @@ body {
 <body>
 
 <div id="loginScreen">
-  <div class="login-box">
+  <form class="login-box" onsubmit="event.preventDefault(); login()">
     <h3>🔐 ログイン</h3>
-    <input type="password" id="pw" placeholder="パスワード">
-    <button onclick="login()">ログイン</button>
-    <div id="msg" style="color:#ef4444; margin-top:10px; font-size:14px; font-weight:bold;"></div>
-  </div>
+    <input type="password" id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
+    <button type="submit">ログイン</button>
+    <div id="msg" role="alert" style="color:#ef4444; margin-top:10px; font-size:14px; font-weight:bold;"></div>
+  </form>
 </div>
 
 <header class="top-header">
   <div class="tabs">
-    <button class="tab-btn active" id="tab-map" onclick="switchTab('map')">🗺️ マップ</button>
-    <button class="tab-btn" id="tab-route" onclick="switchTab('route')">🚗 検索・ルート</button>
-    <button class="tab-btn" id="tab-route-number" onclick="switchTab('route-number')">🛣️ 路線検索</button>
-    <button class="tab-btn" id="tab-favorite" onclick="switchTab('favorite')">⭐ 履歴・お気に入り</button>
+    <button class="tab-btn active" id="tab-map" onclick="switchTab('map')">地図</button>
+    <button class="tab-btn" id="tab-route" onclick="switchTab('route')">ルート検索</button>
+    <button class="tab-btn" id="tab-route-number" onclick="switchTab('route-number')">路線検索</button>
+    <button class="tab-btn" id="tab-favorite" onclick="switchTab('favorite')">保存・履歴</button>
   </div>
 
   <div class="search-group" id="routeSearchArea" style="display: none;">
@@ -318,7 +324,7 @@ body {
 
   <div class="settings-row">
     <div class="slider-box">
-      <span>透過度</span>
+      <label for="opacitySlider">透過度</label>
       <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.7">
     </div>
     <button onclick="logout()" class="logout-btn">ログアウト</button>
@@ -444,7 +450,7 @@ function startApp(){
   document.getElementById("map-container").style.display = "block";
   initMap();
 }
-if(localStorage.getItem("auth")==="ok") startApp();
+
 
 window.shareLocation = function(lat, lng, name="現在地") {
   const url = `https://www.google.com/maps?q=${lat},${lng}`;
@@ -1478,6 +1484,9 @@ function initMap(){
     if (userMarker) map.setView(userMarker.getLatLng(), 15);
   };
 }
+
+// 保存済みのログインでも、地図の変数を初期化してから起動する。
+if (localStorage.getItem("auth") === "ok") startApp();
 </script>
 </body>
 </html>
