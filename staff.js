@@ -20,17 +20,48 @@
   const records = new Map();
   const endpoint = config.photoEndpoint;
   const photosEnabled = /^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/site-photo$/.test(endpoint);
-  const button = form.querySelector('button');
+  const button = form.querySelector('button[type=submit]');
+  const reset = el('resetPassword');
+  function authError(err) {
+    const code = /^auth\/[a-z-]+$/.test(err?.code) ? err.code : 'unknown';
+    const messages = {
+      'auth/invalid-email': 'メールアドレスの形式を確認してください。',
+      'auth/network-request-failed': '認証サーバーに接続できません。Chrome または Safari で開き、通信環境を確認してください。',
+      'auth/too-many-requests': '一時的に制限されています。時間を置いて再試行してください。',
+      'auth/operation-not-allowed': 'Firebase のメール／パスワード認証の設定を管理者に確認してください。',
+      'auth/user-disabled': 'アカウントが停止されています。管理者にご連絡ください。',
+      'auth/unauthorized-domain': 'このサイトのドメイン設定を管理者に確認してください。'
+    };
+    if (['auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password','auth/user-not-found'].includes(code)) {
+      return error('メールアドレスまたはパスワードが一致しません。職員用の登録内容を確認してください。（auth/invalid-credential）');
+    }
+    error((messages[code] || '認証に失敗しました。管理者にエラーコードをお知らせください。') + '（' + code + '）');
+  }
+  reset.disabled = false;
+  reset.onclick = async () => {
+    if (!el('email').reportValidity() || !confirm('入力したメールアドレスに職員用パスワードの再設定メールを送りますか？')) return;
+    reset.disabled = button.disabled = true;
+    error('送信中…');
+    try {
+      await authApi.sendPasswordResetEmail(auth, el('email').value.trim());
+      error('登録済みの場合は再設定メールが届きます。迷惑メールフォルダもご確認ください。');
+    } catch (err) {
+      if (err.code === 'auth/user-not-found') error('登録済みの場合は再設定メールが届きます。迷惑メールフォルダもご確認ください。');
+      else authError(err);
+    } finally {
+      reset.disabled = button.disabled = false;
+    }
+  };
   button.disabled = false;
   form.onsubmit = async event => {
     event.preventDefault();
-    button.disabled = true;
-    error('職員登録を確認中…');
+    reset.disabled = button.disabled = true;
+    error('認証中…');
     try {
       await authApi.signInWithEmailAndPassword(auth, el('email').value.trim(), el('pw').value);
-    } catch {
-      error('ログインできません。入力内容と通信を確認してください。');
-      button.disabled = false;
+    } catch (err) {
+      authError(err);
+      reset.disabled = button.disabled = false;
     }
   };
   window.logout = async () => {
@@ -44,7 +75,7 @@
     if (map) return window.logout();
     stopStaff?.();
     await authApi.signOut(auth);
-    button.disabled = false;
+    reset.disabled = button.disabled = false;
     error('職員登録または接続を確認できません。管理者にご確認ください。');
   }
   authApi.onAuthStateChanged(auth, account => {

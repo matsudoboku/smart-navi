@@ -331,6 +331,7 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
     <input type="email" required id="email" autocomplete="username" placeholder="メールアドレス" aria-label="メールアドレス">
     <input type="password" required id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
     <button type="submit" disabled>ログイン</button>
+    <button type="button" id="resetPassword" disabled style="background:white;color:#1359ce;margin-top:4px;font-size:14px">パスワードを再設定</button>
     <div id="msg" role="alert" style="color:#ef4444; margin-top:10px; font-size:14px; font-weight:bold;"></div>
   </form>
 </div>
@@ -1629,6 +1630,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js"></script>
-<script src="./staff.js"></script>
+<script src="./staff.js?v=auth2"></script>
 </body>
 </html>
