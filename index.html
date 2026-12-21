@@ -1246,7 +1246,7 @@ function initMap(){
       }
       tryDrawRoute();
     }
-    else if (window.currentMode === 'map') {
+    else if (window.currentMode === 'map' || window.currentMode === 'route-number') {
       L.popup().setLatLng(e.latlng).setContent(`<div style="text-align:center;"><b>指定地点</b><div class="popup-buttons"><a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${e.latlng.lat},${e.latlng.lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a><button class="btn-share" onclick="shareLocation(${e.latlng.lat}, ${e.latlng.lng}, '指定地点')">📤 シェア</button><button class="btn-fav" onclick="addFavorite(${e.latlng.lat}, ${e.latlng.lng}, 'お気に入り地点')">⭐ 登録</button></div></div>`).openOn(map);
     }
   });
@@ -1395,6 +1395,7 @@ function initMap(){
     }
     // 新しいマーカーを追加
     activeRouteNumberMarker = L.circleMarker([lat, lng], {
+      bubblingMouseEvents: false,
       radius: 10,
       fillColor: '#f59e0b',
       color: '#ffffff',
@@ -1409,7 +1410,8 @@ function initMap(){
           <div>緯度: ${lat.toFixed(6)}</div>
           <div>経度: ${lng.toFixed(6)}</div>
         </div>
-        <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px;">
+        <div class="popup-buttons">
+          <a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${lat},${lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a>
           <button onclick="useRouteAsStart(${lat}, ${lng}, '${routeNum}')" 
             style="padding: 6px 8px; font-size: 11px; background: #10b981; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer;">🚩 出発地に設定</button>
           <button onclick="useRouteAsDest(${lat}, ${lng}, '${routeNum}')" 
