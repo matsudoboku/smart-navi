@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>GeoSync-Town</title>
+<title>Smart Navi</title>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
@@ -252,6 +252,63 @@ body {
 .navi-eta { font-size: 13px; opacity: 0.85; }
 .navi-remain { font-size: 20px; font-weight: bold; }
 .navi-stop-btn { padding: 10px 18px; background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); border-radius: 8px; color: white; font-weight: bold; font-size: 14px; cursor: pointer; min-height: 44px; -webkit-tap-highlight-color: transparent; }
+/* Smart Navi */
+:root { --blue:#1359ce; --ink:#142e50; --line:#dce5ef; --lift:0 3px 14px #112e5526; }
+body {color:var(--ink); background:white;}
+button {cursor:pointer; touch-action:manipulation;}
+button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-offset:1px;}
+#loginScreen {background:radial-gradient(ellipse at 85% 0%,#126bac,transparent 70%),#102b4e; overflow:auto;}
+.login-box {box-sizing:border-box; padding:32px 24px; margin:auto; font-size:14px;}
+.login-box h3 {font-size:26px; letter-spacing:-1px; color:var(--ink); margin:12px 0 22px;}
+.brand {display:inline-grid; place-items:center; background:var(--blue); color:white; width:38px; height:38px; border-radius:12px;}
+.brand svg {fill:white; transform:rotate(24deg);}
+.login-box .brand {width:52px; height:52px; border-radius:16px;}
+.top-header {padding:calc(9px + env(safe-area-inset-top)) 12px 9px; max-height:45dvh; box-sizing:border-box; overflow:auto; box-shadow:var(--lift);}
+.top-header > * {width:100%; max-width:660px; margin:auto; flex:none; box-sizing:border-box;}
+#quickSearch:not([hidden]) {display:flex; align-items:center; gap:10px;}
+#query {flex:1; width:0; min-width:0; height:44px; background:#f2f6fb; border:1px solid var(--line); border-radius:13px; font-size:16px; padding:0 12px; color:var(--ink);}
+#quickSearch button,#settings form button {display:grid;place-items:center; width:44px; height:44px; border:0; border-radius:13px; background:var(--blue); color:white;}
+#quickSearch button:disabled {opacity:.45;}
+.tabs {display:none; order:2; background:white; border-radius:0; padding:6px max(4px,calc((100% - 660px)/2)) calc(6px + env(safe-area-inset-bottom)); box-shadow:0 -2px 15px #152b451a; z-index:2100;}
+.ready:not(.expanded) .tabs {display:flex;}
+.tabs .tab-btn {background:white; color:#546782; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:clamp(11px,3vw,13px); min-height:56px; border-radius:14px; padding:4px 0;}
+.tabs .active {background:#e7f1ff; color:#074fba; box-shadow:none;}
+#settings {width:min(340px,82vw); border:0; border-radius:22px; padding:20px; color:var(--ink); box-shadow:var(--lift); max-height:78dvh;}
+#settings::backdrop {background:#0a204b66;}
+#settings form {display:flex; justify-content:space-between; align-items:center; font-size:18px;}
+#settings form button {background:#eef4fb; color:var(--ink);}
+#settings h4 {margin:18px 0 8px; font-size:13px; color:#566883;}
+#settings .map-floating-btn,#settings .logout-btn {width:100%; margin:4px 0; border-radius:12px; box-shadow:none; background:#edf5ff!important; color:var(--blue); font-size:15px;}
+#settings .logout-btn {margin-top:20px; background:white!important; color:#be3146; border-color:var(--line);}
+.slider-box input {height:44px;}
+#expandMap {position:absolute; z-index:801; left:12px; top:14px; display:flex; align-items:center; gap:5px; min-height:44px; background:white; border:none; border-radius:12px; color:var(--ink); padding:0 12px; font-weight:bold; box-shadow:var(--lift);}
+#expandMap svg {width:18px;}
+#legendPanel {top:66px; max-height:max(64px,calc(100% - 152px));}
+.expanded .top-header,.expanded .route-info-panel {display:none!important;}
+.expanded {padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);}
+.expanded #expandMap {background:var(--ink); color:white;}
+#map-container {min-height:0; container-type:size;}
+.leaflet-control-zoom {margin-bottom:82px!important;}
+.leaflet-control-zoom a {width:42px!important; height:42px!important; line-height:42px!important;}
+.recenter-btn {bottom:25px; box-shadow:var(--lift);}
+.route-info-panel,#naviBar {max-height:70%; overflow:auto; box-sizing:border-box;}
+#map-container:has(#naviBar[style*="display: block"]) #expandMap {z-index:3001;}
+@container (height < 270px) {
+  .leaflet-control-zoom {display:none;}
+  #legendPanel {max-height:calc(100% - 76px); z-index:2100;}
+  .bottom-left-controls {bottom:16px;}
+}
+@media (max-height:500px) {
+  .tabs .tab-btn {min-height:44px;flex-direction:row;gap:6px;}
+  .top-header {max-height:36dvh;}
+}
+.leaflet-control-layers .leaflet-control-layers-toggle {
+  width:44px!important; height:44px!important;
+  background: center / 24px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23142e50' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5'/%3E%3C/svg%3E");
+}
+.shortcut-area .shortcut-btn {background:#e9f2ff; color:#144ca1; box-shadow:none;}
+.mode-toggle-btn.active {background:var(--blue); color:white; border-color:var(--blue);}
+#settings .slider-box {min-width:0;}
 </style>
 </head>
 
@@ -259,7 +316,7 @@ body {
 
 <div id="loginScreen">
   <form class="login-box" onsubmit="event.preventDefault(); login()">
-    <h3>🔐 ログイン</h3>
+    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span><h3>Smart Navi</h3><label for="pw">ログインパスワード</label>
     <input type="password" id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
     <button type="submit">ログイン</button>
     <div id="msg" role="alert" style="color:#ef4444; margin-top:10px; font-size:14px; font-weight:bold;"></div>
@@ -267,21 +324,19 @@ body {
 </div>
 
 <header class="top-header">
-  <div class="tabs">
-    <button class="tab-btn active" id="tab-map" onclick="switchTab('map')">地図</button>
-    <button class="tab-btn" id="tab-route" onclick="switchTab('route')">ルート検索</button>
-    <button class="tab-btn" id="tab-route-number" onclick="switchTab('route-number')">路線検索</button>
-    <button class="tab-btn" id="tab-favorite" onclick="switchTab('favorite')">保存・履歴</button>
-  </div>
-
+  <form id="quickSearch" role="search">
+    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span>
+    <input type="search" id="query" aria-label="場所・住所・路線番号" placeholder="場所・住所・路線番号" required>
+    <button aria-label="検索"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg></button>
+  </form>
   <div class="search-group" id="routeSearchArea" style="display: none;">
     <div class="shortcut-area">
-      <button class="shortcut-btn sc-shibukiya" onclick="quickDest(35.601903,137.92837,'シブキヤ')">📍 シブキヤ</button>
-      <button class="shortcut-btn sc-zando" onclick="quickDest(35.596427,137.941892,'残土処理場')">📍 残土処理場</button>
+      <button class="shortcut-btn sc-shibukiya" onclick="quickDest(35.601903,137.92837,'シブキヤ')">シブキヤ</button>
+      <button class="shortcut-btn sc-zando" onclick="quickDest(35.596427,137.941892,'残土処理場')">残土処理場</button>
     </div>
     <div class="input-mode-row">
-      <button class="mode-toggle-btn active" id="modeMapBtn" onclick="setInputMode('map')">📍 地図タップで指定</button>
-      <button class="mode-toggle-btn" id="modeSearchBtn" onclick="setInputMode('search')">🔍 テキスト検索</button>
+      <button class="mode-toggle-btn active" id="modeMapBtn" onclick="setInputMode('map')">地図で指定</button>
+      <button class="mode-toggle-btn" id="modeSearchBtn" onclick="setInputMode('search')">文字で検索</button>
     </div>
     <div class="search-row">
       <div class="search-label">出発</div>
@@ -317,17 +372,34 @@ body {
     <div id="historyList"></div>
   </div>
 
+</header>
+<nav class="tabs" aria-label="メインメニュー">
+  <button class="tab-btn active" aria-current="page" id="tab-map" onclick="switchTab('map')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>地図</button>
+  <button class="tab-btn" id="tab-route" onclick="switchTab('route')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0H16a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h9m0 0a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0"/></svg>ルート</button>
+  <button class="tab-btn" id="tab-route-number" onclick="switchTab('route-number')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 3 21M16 3l5 18M12 3v3m0 4v3m0 4v4"/></svg>路線検索</button>
+  <button class="tab-btn" id="tab-favorite" onclick="switchTab('favorite')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg>保存・履歴</button>
+  <button class="tab-btn" id="tab-settings" onclick="document.getElementById('settings').showModal()"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>その他</button>
+</nav>
+<dialog id="settings" aria-labelledby="menuTitle">
+  <form method="dialog"><strong id="menuTitle">その他・設定</strong><button aria-label="閉じる">✕</button></form>
+  <h4>現在地</h4>
+    <button class="map-floating-btn share-btn" onclick="this.closest('dialog').close(); shareCurrentLocation()">📤 現在地をシェア</button>
+    <button class="map-floating-btn" style="background:#f59e0b;color:white;" onclick="this.closest('dialog').close(); addCurrentLocationToFavorite()">⭐ 現在地を登録</button>
+  <h4>路線図</h4>
   <div class="settings-row">
     <div class="slider-box">
-      <label for="opacitySlider">透過度</label>
-      <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.7">
+      <label for="opacitySlider">不透明度</label>
+      <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.7" oninput="this.nextElementSibling.value=Math.round(this.value*100)+'%'">
+      <output for="opacitySlider">70%</output>
     </div>
-    <button onclick="logout()" class="logout-btn">ログアウト</button>
   </div>
-</header>
+    <button onclick="logout()" class="logout-btn">ログアウト</button>
+  </dialog>
+
 
 <div id="map-container">
   <div id="map"></div>
+  <button id="expandMap" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg><span>全画面</span></button>
   
   <!-- 📍 現在地に戻るボタン（右下のズームボタンの上に配置・既存UIと干渉しない設計） -->
   <button id="recenterBtn" class="recenter-btn" onclick="recenterToCurrentLocation()" title="現在地へ戻る" aria-label="現在地へ戻る">
@@ -344,8 +416,6 @@ body {
   <!-- 🌟 左下の操作ボタン群 -->
   <div class="bottom-left-controls">
     <button id="headingBtn" class="map-floating-btn heading-btn" onclick="toggleHeadingMode()">🧭 追従: オフ</button>
-    <button class="map-floating-btn share-btn" onclick="shareCurrentLocation()">📤 現在地をシェア</button>
-    <button class="map-floating-btn" style="background:#f59e0b;color:white;" onclick="addCurrentLocationToFavorite()">⭐ 現在地を登録</button>
   </div>
 
   <details id="legendPanel" hidden open>
@@ -449,6 +519,7 @@ function startApp(){
   document.getElementById("loginScreen").style.display = "none";
   document.querySelector(".top-header").style.display = "flex";
   document.getElementById("map-container").style.display = "block";
+  document.body.classList.add("ready");
   initMap();
 }
 
@@ -614,6 +685,9 @@ function initMap(){
       attribution: '© 国土地理院ハザードマップポータル' }
   );
 
+  const layerToggle = layerControl.getContainer().querySelector('.leaflet-control-layers-toggle');
+  layerToggle.title = '地図・防災情報の切り替え';
+  layerToggle.setAttribute('aria-label', layerToggle.title);
   layerControl.addOverlay(floodTile,        "🌊 洪水浸水想定区域");
   layerControl.addOverlay(sedimentRedTile,  "🟥 土砂災害警戒（急傾斜地の崩壊）");
   layerControl.addOverlay(sedimentYellowTile, "🟨 土砂災害警戒（土石流）");
@@ -727,7 +801,52 @@ function initMap(){
     document.getElementById("favoriteList").innerHTML = fHtml;
   };
 
+  const expand = document.getElementById('expandMap');
+  function setExpanded(enabled) {
+    document.body.classList.toggle('expanded', enabled);
+    expand.setAttribute('aria-pressed', String(enabled));
+    expand.querySelector('span').textContent = enabled ? '元に戻す' : '全画面';
+    map.invalidateSize({animate: false});
+  }
+  expand.onclick = () => setExpanded(!document.body.classList.contains('expanded'));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.body.classList.contains('expanded')) setExpanded(false);
+  });
+
+  const quickSearch = document.getElementById('quickSearch');
+  const query = document.getElementById('query');
+  quickSearch.onsubmit = async event => {
+    event.preventDefault();
+    const text = query.value.trim().normalize('NFKC');
+    if (!text) return;
+    query.blur();
+    if (/^\d+(号線?)?$/.test(text) || window.routeNumberData?.some(r => r.routeNumber === text)) {
+      switchTab('route-number');
+      document.getElementById('routeNumberInput').value = text;
+      toggleRouteClearBtn();
+      searchRouteNumber();
+      return;
+    }
+    const button = quickSearch.querySelector('button');
+    button.disabled = true;
+    try {
+      const point = await getLatLngFromText(text);
+      if (window.currentMode !== 'map' || query.value.trim().normalize('NFKC') !== text) return;
+      if (!point) return alert('場所が見つかりません。市町村名も入力してください。');
+      map.setView(point, 16, {animate: false});
+      map.fire('click', {latlng: point});
+    } catch {
+      alert('場所を検索できませんでした。通信状態を確認してください。');
+    } finally {
+      button.disabled = false;
+    }
+  };
+
   window.switchTab = function(mode) {
+    quickSearch.hidden = mode !== 'map';
+    document.querySelectorAll('.tab-btn').forEach(b => b.removeAttribute('aria-current'));
+    document.getElementById('tab-' + mode).setAttribute('aria-current', 'page');
+    document.querySelector('.top-header').scrollTop = 0;
     window.currentMode = mode;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('routeSearchArea').style.display = 'none';
