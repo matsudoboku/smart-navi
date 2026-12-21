@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role;
+    }
+    function allowed() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'
+        && member() in ['admin','editor','viewer'];
+    }
+    function edit() {
+      return allowed() && (member() == 'admin' ||
+        (member() == 'editor' && resource.data.owner == request.auth.uid));
+    }
+    function valid(d) {
+      return d.keys().hasOnly(['owner','lat','lng','kind','state','note','updated'])
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.kind in ['全面通行止め','片側交互通行','道路損傷','工事現場','倒木・落石','その他']
+        && d.state in ['未対応','対応中','完了']
+        && d.note is string && d.note.size() <= 300 && d.updated == request.time;
+    }
+    match /staff/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /sites/{id} {
+      allow read: if allowed();
+      allow create: if allowed() && member() != 'viewer' && id.matches('[a-zA-Z0-9]{20}')
+        && request.resource.data.owner == request.auth.uid && valid(request.resource.data);
+      allow update: if edit() && valid(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kind','note','state','updated']);
+      allow delete: if edit();
+    }
+  }
+}

@@ -1,4 +1,4 @@
-const CACHE = "navi-cache-v2";
+const CACHE = "navi-cache-v3";
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -10,7 +10,7 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    await caches.delete("navi-cache-v1");
+    await caches.delete("navi-cache-v2");
     await self.clients.claim();
   })());
 });

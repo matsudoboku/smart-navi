@@ -1,0 +1,4 @@
+project_id = "smart-navi"
+
+[functions.site-photo]
+verify_jwt = false

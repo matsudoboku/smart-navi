@@ -1,0 +1,32 @@
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing'
+import {doc,getDoc,setDoc,serverTimestamp,updateDoc,deleteDoc} from 'firebase/firestore'
+import {readFileSync} from 'node:fs'
+const env = await initializeTestEnvironment({projectId:'demo-navi',firestore:{
+  host:'127.0.0.1',port:8767,rules:readFileSync('firestore.rules','utf8')}})
+try {
+  await env.clearFirestore()
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore()
+    for(const [uid,role] of Object.entries({a:'editor',b:'editor',v:'viewer',boss:'admin'}))
+      await setDoc(doc(db,'staff',uid),{role})
+  })
+  const db=uid=>env.authenticatedContext(uid,{firebase:{sign_in_provider:'password'}}).firestore()
+  const site=d=>doc(d,'sites','abcdefghijklmnopqrst')
+  const own=site(db('a')), admin=site(db('boss')), viewer=site(db('v'))
+  const data={lat:35,lng:137,note:'test',kind:'道路損傷',state:'未対応',owner:'a',updated:serverTimestamp()}
+  await assertFails(setDoc(doc(db('b'),'staff','b'),{role:'admin'}))
+  await assertFails(setDoc(viewer,{...data,owner:'v'}))
+  await assertFails(setDoc(own,{...data,owner:'b'}))
+  await setDoc(own,data)
+  await assertFails(getDoc(site(env.unauthenticatedContext().firestore())))
+  await assertFails(getDoc(site(db('outsider'))))
+  await getDoc(viewer)
+  const edit={state:'完了',updated:serverTimestamp()}
+  await assertFails(updateDoc(own,{...edit,note:'a'.repeat(301)}))
+  await assertFails(updateDoc(site(db('b')),edit))
+  await updateDoc(own,edit)
+  await assertFails(deleteDoc(viewer))
+  await updateDoc(admin,edit)
+  await deleteDoc(admin)
+  console.log('rules passed')
+} finally {await env.cleanup()}
