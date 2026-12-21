@@ -319,7 +319,9 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 #site [hidden] {display:none!important;}
 #slots > div {border-top:1px solid #dde5ef;padding:12px 0;}
 #slots img {max-height:220px; object-fit:contain;width:100%;border-radius:10px;}
-#slots input {max-width:100%;margin:10px 0;}
+#slots .photo-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+#slots .photo-actions button {padding:10px 2px;font-size:14px;font-weight:bold;}
+#slots .photo-actions button:first-child {background:var(--blue);color:white;}
 #sync:not(:empty) {position:absolute; top:62px; right:8px; background:white; padding:6px; z-index:850; font-size:12px;}
 #review {width:min(360px,80vw); border:0; border-radius:18px; color:var(--ink); max-height:75dvh;}
 #review::backdrop {background:#10264075;}
@@ -456,7 +458,7 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
     </fieldset>
     <p>登録した内容は職員全員に共有されます。個人情報は入力しないでください。</p>
   </form>
-  <section id="photos"><h4>現場写真（最大3枚）</h4><p id="photoHelp">写真を選んで下の共有ボタンを押してください。保存済みの写真は同じ枠に選ぶと上書きされます。</p><div id="slots"></div></section>
+  <section id="photos"><h4>現場写真（最大3枚）</h4><p id="photoHelp">撮影または写真を選択し、下の共有ボタンを押してください。保存済みの写真は同じ枠に選ぶと上書きされます。</p><div id="slots"></div></section>
   <p id="notice" role="status"></p>
   <button id="saveSite" form="report">職員に共有</button>
   <button id="deleteSite" type="button">この現場を削除</button>
@@ -1659,6 +1661,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js?v=photo1"></script>
-<script src="./staff.js?v=photo2"></script>
+<script src="./staff.js?v=camera1"></script>
 </body>
 </html>

@@ -384,9 +384,20 @@
   }
   function makeSlot(i,editable) {
     const box = document.createElement('div');
-    box.innerHTML = '<strong>写真' + (i+1) + '</strong><p role="status"></p><img hidden alt="現場写真"><input type="file" accept="image/*" aria-label="写真' + (i+1) + 'を登録・差し替え"><button>再読み込み</button><button hidden>写真を削除</button>';
-    const [,status,img,input,load,remove] = box.children;
-    input.hidden = !editable;
+    box.innerHTML = `
+      <strong>写真${i+1}</strong><p role="status"></p><img hidden alt="現場写真">
+      <div class="photo-actions">
+        <button type="button">カメラで撮影</button>
+        <button type="button">写真を選ぶ</button>
+        <input hidden type="file" accept="image/*" capture="environment">
+        <input hidden type="file" accept="image/*">
+      </div>
+      <button>再読み込み</button><button hidden>写真を削除</button>`;
+    const [,status,img,actions,load,remove] = box.children;
+    const [shoot,browse,camera,library] = actions.children;
+    actions.hidden = !editable;
+    shoot.onclick = () => camera.click();
+    browse.onclick = () => library.click();
     el('slots').append(box);
     let file, generation = 0;
     function show(blob,message) {
@@ -417,10 +428,12 @@
         if (version === generation) show(null,'取得失敗 ・ ' + reason(err));
       }
     }
-    input.onchange = () => {
+    camera.onchange = library.onchange = event => {
+      const input = event.currentTarget;
       if (!input.files[0]) return;
       generation++;
       file = input.files[0];
+      input.value = '';
       show(file,'未保存 ・ 共有ボタンで送信します');
       el('notice').textContent = '写真を選択しました。共有ボタンを押してください。';
     };
@@ -428,7 +441,6 @@
     remove.onclick = async () => {
       if (file) {
         file = null;
-        input.value = '';
         el('notice').textContent = '';
         return read();
       }
@@ -460,7 +472,6 @@
           const received = new Uint8Array(await stored.arrayBuffer());
           if (!original.every((byte,k) => byte === received[k])) throw Error('mismatch');
           file = null;
-          input.value = '';
           show(stored,'保存確認済み');
         } catch (err) {
           const detail = stage === '圧縮' ? 'JPEGまたはPNGでお試しください'
