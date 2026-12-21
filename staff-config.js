@@ -8,5 +8,5 @@ window.staffConfig = {
     messagingSenderId: '876626682120',
     appId: '1:876626682120:web:86af6627d541bb04278cbd'
   },
-  photoEndpoint: ''
+  photoEndpoint: 'https://rdaamlqwumilxfpbsdte.supabase.co/functions/v1/swift-action'
 };

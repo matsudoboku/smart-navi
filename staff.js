@@ -19,7 +19,7 @@
   const report = el('report');
   const records = new Map();
   const endpoint = config.photoEndpoint;
-  const photosEnabled = /^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/site-photo$/.test(endpoint);
+  const photosEnabled = /^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/(?:site-photo|swift-action)$/.test(endpoint);
   const button = form.querySelector('button[type=submit]');
   const reset = el('resetPassword');
   function authError(err) {
@@ -349,7 +349,7 @@
         canvas.height = Math.max(1,Math.round(image.height*scale));
         canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
         const jpg = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',0.78));
-        if (jpg && jpg.size <= 307200) return jpg;
+        if (jpg && jpg.size <= 300000) return jpg;
       }
       throw Error('size');
     } finally { image.close(); }
