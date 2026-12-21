@@ -53,14 +53,153 @@
     }
   };
   button.disabled = false;
+  const join = el('join');
+  const name = el('realName');
+  const email = el('email');
+  const pw = el('pw');
+  let registering = false;
+  let signup;
+  auth.languageCode = 'ja';
+  join.disabled = false;
+  join.onclick = async () => {
+    if (!registering) {
+      join.disabled = reset.disabled = button.disabled = true;
+      error("利用申請の接続を確認中…");
+      try {
+        await dbApi.getDocFromServer(doc(db,'features','enrollment'));
+      } catch {
+        error('利用申請の接続を確認できません。通信または管理者のルール設定をご確認ください。');
+        return;
+      } finally { join.disabled = reset.disabled = button.disabled = false; }
+    }
+    registering = !registering;
+    el('loginTitle').textContent = registering ? '新規利用申請' : '職員ログイン（試験版）';
+    button.textContent = registering ? '確認メールを送信' : 'ログイン';
+    join.textContent = registering ? 'ログインに戻る' : '新規利用申請';
+    reset.hidden = registering;
+    pw.value = '';
+    pw.autocomplete = registering ? 'new-password' : 'current-password';
+    pw.minLength = registering ? 12 : 1;
+    pw.placeholder = registering ? 'パスワード（12文字以上）' : 'パスワード';
+    error(registering ? 'メール確認後に氏名を入力して申請します。' : '');
+  };
+  async function register() {
+    const credential = await authApi.createUserWithEmailAndPassword(auth,email.value.trim(),pw.value);
+    await sendVerification(credential.user);
+  }
+  async function sendVerification(account) {
+    try {
+      await authApi.sendEmailVerification(account);
+      error('確認メールのリンクを開いてから、この画面に戻ってください。');
+    } catch {
+      error('確認メールを送れませんでした。時間を置いて再送してください。');
+    }
+  }
+  async function applicantPanel(account) {
+    for (const field of [button,join,email,pw,reset]) field.hidden = true;
+    pw.value = '';
+    el('loginTitle').textContent = '職員利用申請';
+    el('appEmail').textContent = account.email;
+    el('applicant').hidden = false;
+    const verify = el('verifyDone'), resend = el('resend'), apply = el('apply');
+    verify.hidden = resend.hidden = account.emailVerified;
+    name.hidden = apply.hidden = true;
+    if (!account.emailVerified) {
+      if (!signup) error('メール確認が必要です。確認メールを送信後、メールのリンクを開いてください。');
+      resend.onclick = async () => {
+        resend.disabled = true;
+        await sendVerification(account);
+        resend.disabled = false;
+      };
+      verify.onclick = async () => {
+        verify.disabled = true;
+        try {
+          await account.reload();
+          if (!account.emailVerified) return error('まだ確認できません。メールのリンクを開いてから再度お試しください。');
+          await account.getIdToken(true);
+          await applicantPanel(account);
+        } catch { error('確認できません。再ログインしてください。'); }
+        finally { verify.disabled = false; }
+      };
+      return;
+    }
+    const ref = doc(db,'applications',account.uid);
+    const pending = '申請を受け付けました。管理者の承認をお待ちください。承認後は再ログインできます。';
+    try {
+      const request = await dbApi.getDocFromServer(ref);
+      if (request.exists()) {
+        error(request.data().status === 'pending' ? pending :
+          request.data().status === 'rejected' ? '申請は却下されました。管理者にお問い合わせください。' :
+          '利用権限を管理者にご確認ください。');
+        return;
+      }
+    } catch { return error('申請状況を取得できません。通信とルール設定をご確認ください。'); }
+    name.hidden = apply.hidden = false;
+    error('氏名と確認済みメールアドレスを管理者に送ります。');
+    apply.onclick = async () => {
+      if (!name.value.trim()) return error('氏名を入力してください。');
+      apply.disabled = true;
+      try {
+        await setDoc(ref,{name:name.value.trim(),email:account.email,status:'pending',created:serverTimestamp()});
+        name.hidden = apply.hidden = true;
+        error(pending);
+      } catch { error('送信できません。再ログインして申請状況をご確認ください。'); }
+      finally { apply.disabled = false; }
+    };
+  }
+
+  function setupReview() {
+    const panel = el('review'), list = el('requests'), open = el('manage');
+    open.hidden = false;
+    let unsubscribe;
+    panel.onclose = () => { unsubscribe?.(); list.replaceChildren(); };
+    open.onclick = () => {
+      el('settings').close();
+      panel.showModal();
+      list.textContent = '確認中…';
+      const pending = dbApi.query(collection(db,'applications'),dbApi.where('status','==','pending'));
+      unsubscribe = onSnapshot(pending, snapshot => {
+        list.replaceChildren();
+        if (snapshot.empty) list.textContent = '承認待ちの申請はありません。';
+        for (const item of snapshot.docs) {
+          const data = item.data();
+          const row = document.createElement('article');
+          row.innerHTML = '<strong></strong><p></p><select aria-label="承認後の権限"><option value="editor">一般職員</option><option value="viewer">閲覧専用</option></select><button>承認</button><button>却下</button>';
+          const [title,address,access,yes,no] = row.children;
+          title.textContent = data.name;
+          address.textContent = data.email;
+          async function decide(approve) {
+            const action = approve ? access.selectedOptions[0].textContent + 'として承認' : '却下';
+            if (!confirm(data.email + ' の申請を' + action + 'しますか？')) return;
+            yes.disabled = no.disabled = true;
+            const batch = dbApi.writeBatch(db);
+            if (approve) batch.set(doc(db,'staff',item.id),{role:access.value,email:data.email});
+            batch.update(item.ref,{status:approve ? 'approved':'rejected'});
+            try { await batch.commit(); }
+            catch { alert('処理できません。申請状況と権限を確認してください。'); }
+            finally { yes.disabled = no.disabled = false; }
+          }
+          yes.onclick = () => decide(true);
+          no.onclick = () => decide(false);
+          list.append(row);
+        }
+      }, () => { list.textContent = '一覧を取得できません。Firestoreのルール更新と権限をご確認ください。'; });
+    };
+  }
   form.onsubmit = async event => {
     event.preventDefault();
+    if (button.disabled) return;
     reset.disabled = button.disabled = true;
+    join.disabled = true;
     error('認証中…');
     try {
-      await authApi.signInWithEmailAndPassword(auth, el('email').value.trim(), el('pw').value);
+      if (registering) await (signup = register());
+      else await authApi.signInWithEmailAndPassword(auth, el('email').value.trim(), el('pw').value);
     } catch (err) {
-      authError(err);
+      signup = null;
+      join.disabled = false;
+      if (err.code === 'auth/email-already-in-use') error('登録済みの場合はログインから申請を続けてください。');
+      else authError(err);
       reset.disabled = button.disabled = false;
     }
   };
@@ -75,7 +214,7 @@
     if (map) return window.logout();
     stopStaff?.();
     await authApi.signOut(auth);
-    reset.disabled = button.disabled = false;
+    join.disabled = reset.disabled = button.disabled = false;
     error('職員登録または接続を確認できません。管理者にご確認ください。');
   }
   authApi.onAuthStateChanged(auth, account => {
@@ -87,10 +226,16 @@
     user = account;
     stopStaff = onSnapshot(doc(db,'staff',user.uid), {includeMetadataChanges:true}, snapshot => {
       if (snapshot.metadata.fromCache) return;
+      if (!snapshot.exists() && !role) {
+        Promise.resolve(signup).then(() => applicantPanel(account)).catch(() => {});
+        return;
+      }
       const next = snapshot.data()?.role;
+      if (snapshot.data()?.email && (!account.emailVerified || account.email !== snapshot.data().email)) return deny();
       if (!['viewer','editor','admin'].includes(next) || (role && next !== role)) return deny();
       if (role) return;
       role = next;
+      if (role === 'admin') setupReview();
       window.canPost = role !== 'viewer';
       form.reset();
       startApp();

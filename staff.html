@@ -320,6 +320,18 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 #slots img {width:100%;border-radius:10px;}
 #slots input {max-width:100%;margin:10px 0;}
 #sync:not(:empty) {position:absolute; top:62px; right:8px; background:white; padding:6px; z-index:850; font-size:12px;}
+#review {width:min(360px,80vw); border:0; border-radius:18px; color:var(--ink); max-height:75dvh;}
+#review::backdrop {background:#10264075;}
+#review form {float:right;}
+#review button,#review select {padding:9px; min-height:44px; border:0; border-radius:9px; margin:3px; font-size:15px;}
+#review article {border-top:1px solid var(--line); padding:14px 0;}
+#review article button:first-of-type {background:var(--blue); color:white;}
+#review article button:last-of-type {color:#b42318;}
+#review,#appEmail {overflow-wrap:anywhere;}
+#join,#applicant button:last-child {background:#eef5ff;color:#1359ce;}
+.login-box [hidden],#manage[hidden] {display:none!important;}
+#appEmail {display:block;margin-top:10px;font-size:13px;}
+#msg {line-height:1.6;}
 </style>
 </head>
 
@@ -327,11 +339,20 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 
 <div id="loginScreen">
   <form class="login-box" onsubmit="event.preventDefault()">
-    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span><h3>Smart Navi</h3><label for="email">職員ログイン（試験版）</label>
+    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span><h3>Smart Navi</h3><label id="loginTitle" for="email">職員ログイン（試験版）</label>
     <input type="email" required id="email" autocomplete="username" placeholder="メールアドレス" aria-label="メールアドレス">
     <input type="password" required id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
     <button type="submit" disabled>ログイン</button>
     <button type="button" id="resetPassword" disabled style="background:white;color:#1359ce;margin-top:4px;font-size:14px">パスワードを再設定</button>
+    <button id="join" type="button" disabled>新規利用申請</button>
+    <section id="applicant" hidden>
+      <strong id="appEmail"></strong>
+      <input id="realName" autocomplete="name" maxlength="50" aria-label="氏名" placeholder="氏名" hidden>
+      <button type="button" id="verifyDone" hidden>メール確認後に進む</button>
+      <button type="button" id="resend" hidden>確認メールを送る</button>
+      <button type="button" id="apply" hidden>管理者に申請を送信</button>
+      <button type="button" onclick="logout()">ログイン画面へ戻る</button>
+    </section>
     <div id="msg" role="alert" style="color:#ef4444; margin-top:10px; font-size:14px; font-weight:bold;"></div>
   </form>
 </div>
@@ -393,8 +414,15 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
   <button class="tab-btn" id="tab-favorite" onclick="switchTab('favorite')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg>保存・履歴</button>
   <button class="tab-btn" id="tab-settings" onclick="document.getElementById('settings').showModal()"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>その他</button>
 </nav>
+<dialog id="review">
+  <form method="dialog"><button>閉じる</button></form>
+  <h3>承認待ちの利用申請</h3>
+  <p>氏名は本人の申告です。職員本人にメールアドレスを確認してから承認してください。</p>
+  <div id="requests"></div>
+</dialog>
 <dialog id="settings" aria-labelledby="menuTitle">
   <form method="dialog"><strong id="menuTitle">その他・設定</strong><button aria-label="閉じる">✕</button></form>
+  <button hidden id="manage" class="map-floating-btn">職員管理・利用申請</button>
   <h4>職員共有</h4>
   <button class="map-floating-btn" onclick="this.closest('dialog').close(); showSites()">現場一覧</button>
   <h4>現在地</h4>
@@ -1630,6 +1658,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js"></script>
-<script src="./staff.js?v=auth2"></script>
+<script src="./staff.js?v=apply1"></script>
 </body>
 </html>
