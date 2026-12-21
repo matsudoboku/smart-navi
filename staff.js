@@ -288,45 +288,73 @@
     el('deleteSite').hidden = !editable || !id;
     el('point').textContent = lat.toFixed(6) + ', ' + lng.toFixed(6) +
       (data?.updated ? ' ・ ' + data.updated.toDate().toLocaleString('ja-JP') : '');
-    el('notice').textContent = id ? '' : '共有後に写真を追加できます。';
-    el('photos').hidden = !id;
+    el('notice').textContent = '';
     el('photoHelp').hidden = !editable || !photosEnabled;
     el('slots').replaceChildren();
-    if (id && photosEnabled) for (let i=0;i<3;i++) makeSlot(id,i,editable);
-    if (id && !photosEnabled) el('slots').textContent = '写真共有は未設定です。';
+    slots = photosEnabled ? [0,1,2].map(i => makeSlot(i,editable)) : [];
+    if (!photosEnabled) el('slots').textContent = '写真共有は未設定です。';
+    dialog.scrollTop = 0;
     dialog.showModal();
   };
+  let slots = [];
+  let saving = false;
+  function lock(active) {
+    saving = active;
+    for (const control of dialog.querySelectorAll('input,button,fieldset')) control.disabled = active;
+  }
+  function canClose() {
+    return !saving && (!slots.some(s => s.pending()) || confirm('保存を確認できていない写真があります。閉じますか？'));
+  }
+  dialog.querySelector('.dismiss').onclick = () => { if (canClose()) dialog.close(); };
+  dialog.oncancel = event => { if (!canClose()) event.preventDefault(); };
+
   report.onsubmit = async event => {
     event.preventDefault();
+    if (saving || el('saveSite').hidden) return;
+    const notice = el('notice');
     if (!navigator.onLine) {
-      el('notice').textContent = '通信が戻ってから登録してください。';
+      notice.textContent = '通信が戻ってから登録してください。';
       return;
     }
+    const pending = slots.filter(s => s.pending());
+    if (pending.length && !confirm('選択した写真を職員全員に共有します。該当の枠にある写真は上書きされます。よろしいですか？')) return;
     const id = selected;
     const ref = id ? doc(sites,id) : doc(sites);
     const fields = {...Object.fromEntries(new FormData(report)),updated:serverTimestamp()};
-    el('saveSite').disabled = true;
-    el('notice').textContent = '送信中です。通信が戻るまでお待ちください。';
+    lock(true);
+    notice.textContent = '現場情報を保存中…';
     try {
       if (id) await updateDoc(ref,fields);
       else await setDoc(ref,{...fields,...position,owner:user.uid});
-      if (!dialog.open || selected !== id) return;
-      dialog.close();
-      if (!id) openSite(position.lat,position.lng,ref.id);
+      selected = ref.id;
+      el('deleteSite').hidden = false;
+      el('saveSite').textContent = '変更を共有';
+      if (!pending.length) {
+        if (id) dialog.close();
+        else notice.textContent = '現場情報を保存しました。';
+        return;
+      }
+      notice.textContent = '写真を保存・確認中です。画面を閉じずにお待ちください。';
+      for (const slot of pending) await slot.save();
+      const failed = pending.filter(s => s.pending()).length;
+      notice.textContent = failed
+        ? '現場情報は保存済みです。写真' + failed + '枚の保存を確認できません。各枠の表示を確認し「変更を共有」で再試行してください。'
+        : '現場情報と写真' + pending.length + '枚の保存を確認しました。';
+      if (!failed) notice.scrollIntoView({block:'nearest'});
     } catch {
-      el('notice').textContent = '保存できませんでした。権限と通信を確認してください。';
-    } finally { el('saveSite').disabled = false; }
+      notice.textContent = '現場情報を保存できません。写真は未送信です。権限と通信を確認してください。';
+    } finally { lock(false); }
   };
   el('deleteSite').onclick = async () => {
     const id = selected;
     if (!id || !confirm('共有した写真と現場を削除しますか？')) return;
-    el('deleteSite').disabled = true;
+    lock(true);
     try {
       if (photosEnabled) for (let i=0;i<3;i++) await photo(id,i,'DELETE');
       await deleteDoc(doc(sites,id));
       if (selected === id) dialog.close();
     } catch { el('notice').textContent = '削除が完了していません。通信復旧後に再試行してください。'; }
-    finally { el('deleteSite').disabled = false; }
+    finally { lock(false); }
   };
 
   async function photo(id,i,method,body) {
@@ -336,7 +364,7 @@
       headers:{Authorization:'Bearer ' + token}
     });
     if (res.status === 404 && method === 'GET') return null;
-    if (!res.ok) throw Error('photo');
+    if (!res.ok) throw Object.assign(Error('photo'),{status:res.status});
     return method === 'GET' ? res.blob() : body;
   }
   async function compress(file) {
@@ -354,34 +382,99 @@
       throw Error('size');
     } finally { image.close(); }
   }
-  function makeSlot(id,i,editable) {
+  function makeSlot(i,editable) {
     const box = document.createElement('div');
-    box.innerHTML = '<button>写真' + (i+1) + 'を確認</button><img hidden alt="現場写真"><input type="file" accept="image/*" aria-label="写真' + (i+1) + 'を登録・差し替え"><button hidden>写真を削除</button><p role="status"></p>';
-    const [load,img,input,remove,status] = box.children;
+    box.innerHTML = '<strong>写真' + (i+1) + '</strong><p role="status"></p><img hidden alt="現場写真"><input type="file" accept="image/*" aria-label="写真' + (i+1) + 'を登録・差し替え"><button>再読み込み</button><button hidden>写真を削除</button>';
+    const [,status,img,input,load,remove] = box.children;
     input.hidden = !editable;
-    async function run(method,file) {
-      load.disabled = input.disabled = remove.disabled = true;
-      status.textContent = '処理中…';
-      try {
-        const blob = await photo(id,i,method,file ? await compress(file) : undefined);
-        if (!box.isConnected || !dialog.open) return;
-        URL.revokeObjectURL(img.src);
-        img.hidden = !blob;
-        remove.hidden = !editable || !blob;
-        if (blob) img.src = URL.createObjectURL(blob);
-        status.textContent = blob ? '職員共有' : '写真なし';
-      } catch { status.textContent = '写真を処理できません。現場情報は引き続き使えます。'; }
-      finally { load.disabled = input.disabled = remove.disabled = false; input.value = ''; }
-    }
-    load.onclick = () => run('GET');
-    remove.onclick = () => { if (confirm('写真を削除しますか？')) run('DELETE'); };
-    input.onchange = () => {
-      if (input.files[0] && confirm('この枠の写真を登録・上書きして職員に共有しますか？')) run('POST',input.files[0]);
-    };
     el('slots').append(box);
+    let file, generation = 0;
+    function show(blob,message) {
+      if (img.src) URL.revokeObjectURL(img.src);
+      img.hidden = !blob;
+      if (blob) img.src = URL.createObjectURL(blob);
+      else img.removeAttribute('src');
+      status.textContent = message;
+      remove.hidden = !editable || !blob;
+      remove.textContent = file ? '選択を取り消す' : '保存済みの写真を削除';
+      load.hidden = !!file || !selected;
+    }
+    function reason(err) {
+      const codes = {401:'再ログインしてください',403:'職員権限または現場を確認してください',
+        413:'画像サイズを確認できません',502:'写真サーバーで処理できませんでした'};
+      return err.status ? (codes[err.status] || '写真の通信エラー') + '（HTTP ' + err.status + '）'
+        : '通信状態を確認してください';
+    }
+    async function read() {
+      const version = ++generation;
+      show(null,selected ? '読み込み中…' : '未選択');
+      if (!selected) return;
+      try {
+        const blob = await photo(selected,i,'GET');
+        if (version === generation && box.isConnected && dialog.open)
+          show(blob,blob ? '保存済み' : '写真なし');
+      } catch (err) {
+        if (version === generation) show(null,'取得失敗 ・ ' + reason(err));
+      }
+    }
+    input.onchange = () => {
+      if (!input.files[0]) return;
+      generation++;
+      file = input.files[0];
+      show(file,'未保存 ・ 共有ボタンで送信します');
+      el('notice').textContent = '写真を選択しました。共有ボタンを押してください。';
+    };
+    load.onclick = read;
+    remove.onclick = async () => {
+      if (file) {
+        file = null;
+        input.value = '';
+        el('notice').textContent = '';
+        return read();
+      }
+      if (!confirm('保存済みの写真を削除しますか？')) return;
+      lock(true);
+      try {
+        await photo(selected,i,'DELETE');
+        show(null,'削除しました');
+        el('notice').textContent = '';
+      } catch (err) { status.textContent = '削除失敗 ・ ' + reason(err); }
+      finally { lock(false); }
+    };
+    read();
+    return {
+      pending: () => !!file,
+      async save() {
+        let stage = '圧縮';
+        try {
+          status.textContent = '圧縮中…';
+          const body = await compress(file);
+          stage = '送信';
+          status.textContent = '送信中…';
+          await photo(selected,i,'POST',body);
+          stage = '再取得';
+          status.textContent = '保存を確認中…';
+          const stored = await photo(selected,i,'GET');
+          if (!stored || stored.size !== body.size) throw Error('mismatch');
+          const original = new Uint8Array(await body.arrayBuffer());
+          const received = new Uint8Array(await stored.arrayBuffer());
+          if (!original.every((byte,k) => byte === received[k])) throw Error('mismatch');
+          file = null;
+          input.value = '';
+          show(stored,'保存確認済み');
+        } catch (err) {
+          const detail = stage === '圧縮' ? 'JPEGまたはPNGでお試しください'
+            : err.message === 'mismatch' ? '保存先の写真と一致しません' : reason(err);
+          status.textContent = stage + '失敗 ・ ' + detail + '（表示は端末のプレビュー）';
+        }
+      }
+    };
   }
   dialog.addEventListener('close',() => {
-    if (!dialog.open) dialog.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
+    if (dialog.open) return;
+    dialog.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
+    el('slots').replaceChildren();
+    slots = [];
   });
 })().catch(() => {
   document.getElementById('msg').textContent = '接続に失敗しました。通信と設定を確認して再読み込みしてください。';
