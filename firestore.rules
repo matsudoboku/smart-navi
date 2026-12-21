@@ -2,7 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function member() {
-      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role;
+      let entry = get(/databases/$(database)/documents/staff/$(request.auth.uid)).data;
+      return !('email' in entry) || (request.auth.token.email_verified == true &&
+        request.auth.token.email == entry.email) ? entry.role : 'inactive';
     }
     function allowed() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'
@@ -20,8 +22,43 @@ service cloud.firestore {
         && d.state in ['未対応','対応中','完了']
         && d.note is string && d.note.size() <= 300 && d.updated == request.time;
     }
+    function admin() {
+      return allowed() && member() == 'admin';
+    }
+    function verified(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.auth.token.email_verified == true;
+    }
+    // Empty capability check, never store data here.
+    match /features/enrollment {
+      allow get: if resource == null;
+    }
+    match /applications/{uid} {
+      allow get: if verified(uid) || admin();
+      allow list: if admin();
+      allow create: if verified(uid)
+        && !exists(/databases/$(database)/documents/staff/$(uid))
+        && request.resource.data.keys().hasOnly(['name','email','status','created'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.created == request.time;
+      allow update: if admin() && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && (request.resource.data.status == 'rejected' ||
+          (request.resource.data.status == 'approved' &&
+           getAfter(/databases/$(database)/documents/staff/$(uid)).data.email == resource.data.email));
+    }
     match /staff/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if admin() && uid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['role','email'])
+        && request.resource.data.role in ['editor','viewer']
+        && get(/databases/$(database)/documents/applications/$(uid)).data.status == 'pending'
+        && getAfter(/databases/$(database)/documents/applications/$(uid)).data.status == 'approved'
+        && get(/databases/$(database)/documents/applications/$(uid)).data.email == request.resource.data.email;
     }
     match /sites/{id} {
       allow read: if allowed();

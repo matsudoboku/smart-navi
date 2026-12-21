@@ -1,5 +1,5 @@
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing'
-import {doc,getDoc,setDoc,serverTimestamp,updateDoc,deleteDoc} from 'firebase/firestore'
+import {writeBatch,getDocs,collection,doc,getDoc,setDoc,serverTimestamp,updateDoc,deleteDoc} from 'firebase/firestore'
 import {readFileSync} from 'node:fs'
 const env = await initializeTestEnvironment({projectId:'demo-navi',firestore:{
   host:'127.0.0.1',port:8767,rules:readFileSync('firestore.rules','utf8')}})
@@ -18,6 +18,36 @@ try {
   await assertFails(setDoc(viewer,{...data,owner:'v'}))
   await assertFails(setDoc(own,{...data,owner:'b'}))
   await setDoc(own,data)
+  const guest=env.unauthenticatedContext().firestore()
+  await getDoc(doc(guest,'features/enrollment'))
+  const applicant=(uid,verified=true,email='test@example.org')=>env.authenticatedContext(uid,{
+    firebase:{sign_in_provider:'password'},email,email_verified:verified}).firestore()
+  const entry=(d,id='new')=>doc(d,'applications',id)
+  const info={name:'職員',email:'test@example.org',created:serverTimestamp(),status:'pending'}
+  const person=applicant('new'), boss=db('boss')
+  await assertFails(setDoc(entry(applicant('new',false)),info))
+  await assertFails(setDoc(entry(person),{...info,email:'other@example.org'}))
+  await assertFails(setDoc(entry(person),{...info,status:'approved'}))
+  await setDoc(entry(person),info)
+  await assertFails(getDoc(site(person)))
+  await assertFails(getDoc(entry(db('a'))))
+  await assertFails(getDocs(collection(person,'applications')))
+  await getDocs(collection(boss,'applications'))
+  const approve=(d,role,id='new')=>{
+    const batch=writeBatch(d)
+    batch.update(entry(d,id),{status:'approved'})
+    batch.set(doc(d,'staff',id),{email:info.email,role})
+    return batch.commit()
+  }
+  await assertFails(approve(person,'editor'))
+  await assertFails(approve(boss,'admin'))
+  await approve(boss,'editor')
+  await getDoc(site(person))
+  await assertFails(getDoc(site(applicant('new',true,'changed@example.org'))))
+  await setDoc(entry(applicant('denied'),'denied'),info)
+  await updateDoc(entry(boss,'denied'),{status:'rejected'})
+  await assertFails(approve(boss,'viewer','denied'))
+  await assertFails(getDoc(site(applicant('denied'))))
   await assertFails(getDoc(site(env.unauthenticatedContext().firestore())))
   await assertFails(getDoc(site(db('outsider'))))
   await getDoc(viewer)
