@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Smart Navi 職員試験版</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+body {
+  margin: 0;
+  font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+  background: #e5e7eb;
+  display: flex; flex-direction: column;
+  height: 100vh; height: 100dvh;
+  overflow: hidden;
+}
+
+/* ログイン画面 */
+#loginScreen {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  display: flex; justify-content: center; align-items: center;
+  background: linear-gradient(135deg, #3b82f6, #06b6d4);
+  z-index: 3000;
+}
+.login-box {
+  background: white; padding: 30px 20px; border-radius: 16px;
+  text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+  width: 85%; max-width: 320px;
+}
+.login-box h3 { margin-top: 0; color: #333; }
+.login-box input, .login-box button {
+  width: 100%; margin-top: 12px; padding: 14px; font-size: 16px;
+  border-radius: 8px; box-sizing: border-box; border: 1px solid #ddd;
+}
+.login-box input:focus { outline: none; border-color: #3b82f6; }
+.login-box button { background: #2563eb; color: white; font-weight: bold; border: none; }
+
+/* ヘッダー・タブ */
+.top-header {
+  background: #ffffff;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px 16px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+  z-index: 2000; display: none; flex-direction: column; gap: 12px; flex-shrink: 0;
+}
+
+.tabs { display: flex; background: #f3f4f6; padding: 4px; border-radius: 10px; }
+.tab-btn {
+  flex: 1; text-align: center; padding: 10px 1px; font-size: clamp(12px, 3.5vw, 15px); font-weight: bold;
+  color: #475569; border: none; background: transparent; border-radius: 8px; cursor: pointer; transition: all 0.2s;
+  min-height: 44px; -webkit-tap-highlight-color: transparent;
+}
+.tab-btn.active { background: #1d4ed8; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+
+.search-group { display: flex; flex-direction: column; gap: 6px; }
+.search-row { display: flex; gap: 8px; align-items: center; }
+.search-label { font-size: 12px; font-weight: bold; color: #4b5563; width: 36px; text-align: center; }
+.search-row input {
+  min-width: 0;
+  flex: 1; margin: 0; padding: 12px 14px; font-size: 16px;
+  border-radius: 8px; border: 1px solid #d1d5db; box-sizing: border-box; background: #f9fafb; outline: none;
+  min-height: 44px;
+}
+.search-row input:focus { border-color: #3b82f6; background: #ffffff; }
+
+/* 検索ボックスに×ボタン */
+.search-input-wrapper { min-width: 0; position: relative; flex: 1; display: flex; align-items: center; }
+.search-input-wrapper input { flex: 1; padding-right: 32px; }
+.clear-input-btn {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; color: #9ca3af; font-size: 16px; cursor: pointer;
+  line-height: 1; padding: 2px 4px; display: none; font-weight: bold;
+}
+.clear-input-btn:hover { color: #374151; }
+
+.search-row .nav-btn {
+  margin: 0; padding: 0 16px; height: 44px; min-width: 60px; border-radius: 8px; background: #2563eb; color: white; border: none; font-weight: bold;
+  font-size: 14px; -webkit-tap-highlight-color: transparent;
+}
+
+#favoriteArea { max-height: 250px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#favoriteArea::-webkit-scrollbar { display: none; }
+.list-section-title { margin: 5px 0 8px 0; font-size: 13px; font-weight: bold; color: #4b5563; }
+
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
+.slider-box { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 13px; color: #4b5563; font-weight: bold; }
+.slider-box input[type="range"] { min-width: 0; width: 0; flex: 1; margin: 0; accent-color: #3b82f6; }
+.logout-btn { padding: 10px 14px; font-size: 13px; border-radius: 8px; background: #f3f4f6; color: #ef4444; border: 1px solid #d1d5db; font-weight: bold; min-height: 44px; -webkit-tap-highlight-color: transparent; }
+
+@media (max-width: 480px) {
+  .top-header { padding: calc(8px + env(safe-area-inset-top)) 8px 6px; gap: 6px; }
+  .settings-row { gap: 8px; }
+}
+
+/* マップ領域 */
+#map-container {
+  flex: 1; width: 100%; position: relative; display: none; overflow: hidden; background: #e5e7eb;
+}
+#map {
+  width: 100%; height: 100%; transition: transform 0.4s ease-out;
+}
+
+.leaflet-control-zoom { margin-bottom: 110px !important; margin-right: 15px !important; border: none !important; box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important; }
+.leaflet-control-zoom a { width: 36px !important; height: 36px !important; line-height: 36px !important; font-size: 20px !important; }
+.leaflet-control-layers { border: none !important; box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important; border-radius: 8px !important; margin-top: 15px !important; margin-right: 15px !important; }
+.leaflet-control-layers-toggle { width: 40px !important; height: 40px !important; }
+.leaflet-control-layers label { font-size: 14px; padding: 4px 0; }
+
+/* 📍 現在地に戻るボタン（右下のズームボタンの上に十分な間隔を空けて配置） */
+.recenter-btn {
+  position: absolute; bottom: 230px; right: 15px; z-index: 2000;
+  width: 44px; height: 44px; border-radius: 50%;
+  background: #ffffff; border: none;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: all 0.2s;
+  -webkit-tap-highlight-color: transparent;
+  padding: 0;
+}
+.recenter-btn:active {
+  transform: scale(0.92);
+  background: #f3f4f6;
+}
+.recenter-btn.loading svg {
+  animation: recenter-spin 1s linear infinite;
+}
+@keyframes recenter-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* 🌟 地図上に浮くボタン群（左下・縦積み） */
+.bottom-left-controls {
+  position: absolute; bottom: 25px; left: 12px; z-index: 2000;
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+}
+.map-floating-btn {
+  border: none; padding: 12px 16px; border-radius: 22px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2); font-weight: bold; font-size: 13px;
+  cursor: pointer; transition: all 0.2s; min-height: 44px;
+  -webkit-tap-highlight-color: transparent; white-space: nowrap;
+}
+.map-floating-btn:active { transform: scale(0.95); }
+.heading-btn { background: white; color: #3b82f6; }
+.share-btn { background: #3b82f6; color: white; }
+
+/* 表示中の凡例を地図の高さに合わせてまとめる */
+#legendPanel {
+  position: absolute; top: 10px; left: 10px; z-index: 800;
+  max-width: min(210px, 65%); max-height: max(104px, calc(100% - 200px)); overflow-y: auto; background: rgba(255,255,255,.96);
+  color: #1e293b; border-radius: 10px; box-shadow: 0 2px 10px #0003;
+  font-size: 12px; line-height: 1.6;
+}
+#legendPanel summary { position: sticky; top: 0; z-index: 1; background: white; padding: 10px 14px; cursor: pointer; font-weight: bold; }
+#legendPanel { overscroll-behavior: contain; }
+.legend-list > div { display: none; padding: 10px; border-top: 1px solid #ddd; }
+.legend-row { display: flex; align-items: center; }
+.legend-color { width: 14px; height: 14px; border-radius: 3px; margin-right: 8px; display: inline-block; }
+
+
+
+/* 情報パネル類 */
+.route-info-panel {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 400px;
+  background: white; border-radius: 16px; padding: 16px 20px; box-shadow: 0 8px 25px rgba(0,0,0,0.2);
+  z-index: 2000; display: none; align-items: center; justify-content: space-between; box-sizing: border-box;
+}
+.route-info-panel .time { font-size: 24px; font-weight: bold; color: #10b981; margin-bottom: 2px; }
+.route-info-panel .dist { font-size: 14px; color: #6b7280; font-weight: bold; }
+.route-info-panel .clear-btn { padding: 12px 18px; font-size: 14px; background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; border-radius: 10px; font-weight: bold; min-height: 44px; -webkit-tap-highlight-color: transparent; }
+
+.popup-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.popup-buttons button, .popup-buttons a {
+  padding: 10px 14px; font-size: 14px; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;
+  text-decoration: none; text-align: center; display: block; box-sizing: border-box; font-family: inherit;
+  min-height: 40px; -webkit-tap-highlight-color: transparent;
+}
+.popup-buttons button:active, .popup-buttons a:active { opacity: 0.85; }
+.btn-fav { background: #f59e0b; }
+.btn-sv  { background: #10b981; }
+.btn-share { background: #3b82f6; }
+
+/* ショートカットボタン */
+.shortcut-area { display: flex; gap: 6px; flex-wrap: wrap; }
+.shortcut-btn {
+  flex: 1; min-width: 0; padding: 12px 8px; font-size: 13px; font-weight: bold;
+  border: none; border-radius: 10px; cursor: pointer; text-align: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.12); transition: all 0.15s;
+  min-height: 44px; -webkit-tap-highlight-color: transparent;
+}
+.shortcut-btn:active { transform: scale(0.96); }
+.sc-shibukiya { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
+.sc-zando { background: linear-gradient(135deg, #10b981, #059669); color: white; }
+
+/* 入力モード切替 */
+.input-mode-row { display: flex; gap: 6px; }
+.mode-toggle-btn {
+  flex: 1; padding: 10px 6px; font-size: 12px; font-weight: bold;
+  border: 2px solid #d1d5db; background: #f9fafb; color: #6b7280;
+  border-radius: 8px; cursor: pointer; transition: all 0.15s; text-align: center;
+  min-height: 44px; -webkit-tap-highlight-color: transparent;
+}
+.mode-toggle-btn.active { border-color: #3b82f6; background: #eff6ff; color: #2563eb; }
+
+/* 選択中の入力欄ハイライト */
+.search-row input.picking { border-color: #f59e0b; background: #fffbeb; }
+.pick-hint {
+  font-size: 11px; color: #f59e0b; font-weight: bold; text-align: center;
+  padding: 4px 0; display: none; animation: pulse 1.5s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+/* 複数ルート切替 */
+.route-alt-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.route-alt-btn {
+  flex: 1; padding: 8px 6px; font-size: 12px; font-weight: bold;
+  border: 2px solid #d1d5db; background: #f9fafb; color: #6b7280;
+  border-radius: 8px; cursor: pointer; transition: all 0.15s; text-align: center;
+  white-space: nowrap; min-height: 44px; -webkit-tap-highlight-color: transparent;
+}
+.route-alt-btn.active { border-color: #3b82f6; background: #eff6ff; color: #2563eb; }
+.start-navi-btn {
+  margin-top: 10px; width: 100%; padding: 14px; font-size: 16px; font-weight: bold;
+  background: linear-gradient(135deg, #10b981, #059669); color: white;
+  border: none; border-radius: 12px; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(16,185,129,0.4); transition: all 0.2s;
+  min-height: 48px; -webkit-tap-highlight-color: transparent;
+}
+.start-navi-btn:active { transform: scale(0.97); }
+
+/* ナビゲーションバー */
+#naviBar {
+  display: none; position: absolute; bottom: 0; left: 0; right: 0;
+  background: linear-gradient(135deg, #1e3a5f, #2563eb);
+  color: white; z-index: 3000; padding: 12px 16px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.3);
+}
+.navi-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.navi-direction-icon { font-size: 32px; line-height: 1; }
+.navi-instruction { flex: 1; }
+.navi-next { font-size: 18px; font-weight: bold; }
+.navi-dist-next { font-size: 13px; opacity: 0.8; margin-top: 2px; }
+.navi-bottom { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 8px; }
+.navi-eta { font-size: 13px; opacity: 0.85; }
+.navi-remain { font-size: 20px; font-weight: bold; }
+.navi-stop-btn { padding: 10px 18px; background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); border-radius: 8px; color: white; font-weight: bold; font-size: 14px; cursor: pointer; min-height: 44px; -webkit-tap-highlight-color: transparent; }
+/* Smart Navi */
+:root { --blue:#1359ce; --ink:#142e50; --line:#dce5ef; --lift:0 3px 14px #112e5526; }
+body {color:var(--ink); background:white;}
+button {cursor:pointer; touch-action:manipulation;}
+button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-offset:1px;}
+#loginScreen {background:radial-gradient(ellipse at 85% 0%,#126bac,transparent 70%),#102b4e; overflow:auto;}
+.login-box {box-sizing:border-box; padding:32px 24px; margin:auto; font-size:14px;}
+.login-box h3 {font-size:26px; letter-spacing:-1px; color:var(--ink); margin:12px 0 22px;}
+.brand {display:inline-grid; place-items:center; background:var(--blue); color:white; width:38px; height:38px; border-radius:12px;}
+.brand svg {fill:white; transform:rotate(24deg);}
+.login-box .brand {width:52px; height:52px; border-radius:16px;}
+.top-header {padding:calc(9px + env(safe-area-inset-top)) 12px 9px; max-height:45dvh; box-sizing:border-box; overflow:auto; box-shadow:var(--lift);}
+.top-header > * {width:100%; max-width:660px; margin:auto; flex:none; box-sizing:border-box;}
+#quickSearch:not([hidden]) {display:flex; align-items:center; gap:10px;}
+#query {flex:1; width:0; min-width:0; height:44px; background:#f2f6fb; border:1px solid var(--line); border-radius:13px; font-size:16px; padding:0 12px; color:var(--ink);}
+#quickSearch button,#settings form button {display:grid;place-items:center; width:44px; height:44px; border:0; border-radius:13px; background:var(--blue); color:white;}
+#quickSearch button:disabled {opacity:.45;}
+.tabs {display:none; order:2; background:white; border-radius:0; padding:6px max(4px,calc((100% - 660px)/2)) calc(6px + env(safe-area-inset-bottom)); box-shadow:0 -2px 15px #152b451a; z-index:2100;}
+.ready:not(.expanded) .tabs {display:flex;}
+.tabs .tab-btn {background:white; color:#546782; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:clamp(11px,3vw,13px); min-height:56px; border-radius:14px; padding:4px 0;}
+.tabs .active {background:#e7f1ff; color:#074fba; box-shadow:none;}
+#settings {width:min(340px,82vw); border:0; border-radius:22px; padding:20px; color:var(--ink); box-shadow:var(--lift); max-height:78dvh;}
+#settings::backdrop {background:#0a204b66;}
+#settings form {display:flex; justify-content:space-between; align-items:center; font-size:18px;}
+#settings form button {background:#eef4fb; color:var(--ink);}
+#settings h4 {margin:18px 0 8px; font-size:13px; color:#566883;}
+#settings .map-floating-btn,#settings .logout-btn {width:100%; margin:4px 0; border-radius:12px; box-shadow:none; background:#edf5ff!important; color:var(--blue); font-size:15px;}
+#settings .logout-btn {margin-top:20px; background:white!important; color:#be3146; border-color:var(--line);}
+.slider-box input {height:44px;}
+#expandMap {position:absolute; z-index:801; left:12px; top:14px; display:flex; align-items:center; gap:5px; min-height:44px; background:white; border:none; border-radius:12px; color:var(--ink); padding:0 12px; font-weight:bold; box-shadow:var(--lift);}
+#expandMap svg {width:18px;}
+#legendPanel {top:66px; max-height:max(64px,calc(100% - 152px));}
+.expanded .top-header,.expanded .route-info-panel {display:none!important;}
+.expanded {padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);}
+.expanded #expandMap {background:var(--ink); color:white;}
+#map-container {min-height:0; container-type:size;}
+.leaflet-control-zoom {margin-bottom:82px!important;}
+.leaflet-control-zoom a {width:42px!important; height:42px!important; line-height:42px!important;}
+.recenter-btn {bottom:25px; box-shadow:var(--lift);}
+.route-info-panel,#naviBar {max-height:70%; overflow:auto; box-sizing:border-box;}
+#map-container:has(#naviBar[style*="display: block"]) #expandMap {z-index:3001;}
+@container (height < 270px) {
+  .leaflet-control-zoom {display:none;}
+  #legendPanel {max-height:calc(100% - 76px); z-index:2100;}
+  .bottom-left-controls {bottom:16px;}
+}
+@media (max-height:500px) {
+  .tabs .tab-btn {min-height:44px;flex-direction:row;gap:6px;}
+  .top-header {max-height:36dvh;}
+}
+.leaflet-control-layers .leaflet-control-layers-toggle {
+  width:44px!important; height:44px!important;
+  background: center / 24px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23142e50' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5'/%3E%3C/svg%3E");
+}
+.shortcut-area .shortcut-btn {background:#e9f2ff; color:#144ca1; box-shadow:none;}
+.mode-toggle-btn.active {background:var(--blue); color:white; border-color:var(--blue);}
+#settings .slider-box {min-width:0;}
+#site,#sites {width:min(360px,84vw); max-height:80dvh; border:0; padding:18px; border-radius:18px; color:var(--ink);}
+#site::backdrop,#sites::backdrop {background:#10264075;}
+#site fieldset {padding:0; margin:0; border:none;}
+#site p {font-size:13px;}
+#site :is(select,textarea,button),#sites button {box-sizing:border-box; display:block; width:100%; margin:6px 0 12px; border:1px solid var(--line); border-radius:10px; padding:10px; font-size:16px; background:#f2f6fb; color:var(--ink); min-height:44px;}
+#site button.dismiss,#sites button.dismiss {float:right; width:auto;}
+#site #saveSite {background:var(--blue);color:white;}
+#site #deleteSite,#notice {color:#ac2537;}
+#site [hidden] {display:none!important;}
+#slots img {width:100%;border-radius:10px;}
+#slots input {max-width:100%;margin:10px 0;}
+#sync:not(:empty) {position:absolute; top:62px; right:8px; background:white; padding:6px; z-index:850; font-size:12px;}
+</style>
+</head>
+
+<body>
+
+<div id="loginScreen">
+  <form class="login-box" onsubmit="event.preventDefault()">
+    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span><h3>Smart Navi</h3><label for="email">職員ログイン（試験版）</label>
+    <input type="email" required id="email" autocomplete="username" placeholder="メールアドレス" aria-label="メールアドレス">
+    <input type="password" required id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
+    <button type="submit" disabled>ログイン</button>
+    <div id="msg" role="alert" style="color:#ef4444; margin-top:10px; font-size:14px; font-weight:bold;"></div>
+  </form>
+</div>
+
+<header class="top-header">
+  <form id="quickSearch" role="search">
+    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span>
+    <input type="search" id="query" aria-label="場所・住所・路線番号" placeholder="場所・住所・路線番号" required>
+    <button aria-label="検索"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg></button>
+  </form>
+  <div class="search-group" id="routeSearchArea" style="display: none;">
+    <div class="shortcut-area">
+      <button class="shortcut-btn sc-shibukiya" onclick="quickDest(35.601903,137.92837,'シブキヤ')">シブキヤ</button>
+      <button class="shortcut-btn sc-zando" onclick="quickDest(35.596427,137.941892,'残土処理場')">残土処理場</button>
+    </div>
+    <div class="input-mode-row">
+      <button class="mode-toggle-btn active" id="modeMapBtn" onclick="setInputMode('map')">地図で指定</button>
+      <button class="mode-toggle-btn" id="modeSearchBtn" onclick="setInputMode('search')">文字で検索</button>
+    </div>
+    <div class="search-row">
+      <div class="search-label">出発</div>
+      <input id="startDest" placeholder="現在地（タップで変更）" readonly onclick="activatePick('start')">
+    </div>
+    <div class="search-row">
+      <div class="search-label">到着</div>
+      <input id="dest" placeholder="地図をタップして目的地を指定" readonly onclick="activatePick('dest')">
+      <button onclick="startNavi()" class="nav-btn" id="navBtn">検索</button>
+    </div>
+    <div class="pick-hint" id="pickHint">🗺️ 地図をタップして地点を指定してください</div>
+  </div>
+
+  <div class="search-group" id="routeNumberSearchArea" style="display: none;">
+    <div class="search-row">
+      <div class="search-label">路線番号</div>
+      <div class="search-input-wrapper">
+        <input id="routeNumberInput" placeholder="路線番号を入力（例：2193）" type="text" oninput="toggleRouteClearBtn()">
+        <button class="clear-input-btn" id="routeNumberClearBtn" onclick="clearRouteNumberInput()" title="クリア">✕</button>
+      </div>
+      <button onclick="searchRouteNumber()" class="nav-btn" id="searchRouteBtn">検索</button>
+    </div>
+    <div id="routeNumberResultList" style="max-height: 200px; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 10px;">
+      <div style="font-size:12px; color:#9ca3af; text-align: center;">路線番号を入力して検索</div>
+    </div>
+  </div>
+
+  <div id="favoriteArea" style="display: none;">
+    <div class="list-section-title">⭐ お気に入り</div>
+    <div id="favoriteList"></div>
+    <hr style="border:0; border-top:1px solid #d1d5db; margin: 12px 0;">
+    <div class="list-section-title">🕒 最近の検索</div>
+    <div id="historyList"></div>
+  </div>
+
+</header>
+<nav class="tabs" aria-label="メインメニュー">
+  <button class="tab-btn active" aria-current="page" id="tab-map" onclick="switchTab('map')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>地図</button>
+  <button class="tab-btn" id="tab-route" onclick="switchTab('route')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0H16a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h9m0 0a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0"/></svg>ルート</button>
+  <button class="tab-btn" id="tab-route-number" onclick="switchTab('route-number')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 3 21M16 3l5 18M12 3v3m0 4v3m0 4v4"/></svg>路線検索</button>
+  <button class="tab-btn" id="tab-favorite" onclick="switchTab('favorite')"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg>保存・履歴</button>
+  <button class="tab-btn" id="tab-settings" onclick="document.getElementById('settings').showModal()"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>その他</button>
+</nav>
+<dialog id="settings" aria-labelledby="menuTitle">
+  <form method="dialog"><strong id="menuTitle">その他・設定</strong><button aria-label="閉じる">✕</button></form>
+  <h4>職員共有</h4>
+  <button class="map-floating-btn" onclick="this.closest('dialog').close(); showSites()">現場一覧</button>
+  <h4>現在地</h4>
+    <button class="map-floating-btn share-btn" onclick="this.closest('dialog').close(); shareCurrentLocation()">📤 現在地をシェア</button>
+    <button class="map-floating-btn" style="background:#f59e0b;color:white;" onclick="this.closest('dialog').close(); addCurrentLocationToFavorite()">⭐ 現在地を登録</button>
+  <h4>路線図</h4>
+  <div class="settings-row">
+    <div class="slider-box">
+      <label for="opacitySlider">不透明度</label>
+      <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.7" oninput="this.nextElementSibling.value=Math.round(this.value*100)+'%'">
+      <output for="opacitySlider">70%</output>
+    </div>
+  </div>
+    <button onclick="logout()" class="logout-btn">ログアウト</button>
+  </dialog>
+
+
+<dialog id="sites"><button class="dismiss" onclick="this.closest('dialog').close()">閉じる</button>
+  <h3>共有中の現場</h3><div id="entries"></div>
+</dialog>
+<dialog id="site">
+  <form id="report">
+    <button class="dismiss" type="button" onclick="this.closest('dialog').close()">閉じる</button>
+    <h3>現場情報</h3>
+    <p id="point"></p>
+    <fieldset>
+      <label>種別<select name="kind"><option>全面通行止め</option><option>片側交互通行</option><option>道路損傷</option><option>工事現場</option><option>倒木・落石</option><option>その他</option></select></label>
+      <label>対応状況<select name="state"><option>未対応</option><option>対応中</option><option>完了</option></select></label>
+      <label>メモ<textarea name="note" maxlength="300" placeholder="路線番号・現場の状況など"></textarea></label>
+    </fieldset>
+    <p>登録した内容は職員全員に共有されます。個人情報は入力しないでください。</p>
+    <button id="saveSite">職員に共有</button>
+    <button id="deleteSite" type="button">この現場を削除</button>
+  </form>
+  <section id="photos"><h4>現場写真（最大3枚）</h4><p id="photoHelp">各枠で写真を選ぶと、確認後に圧縮して共有します。既存の写真は上書きされます。</p><div id="slots"></div></section>
+  <p id="notice" role="status"></p>
+</dialog>
+<div id="map-container">
+  <span id="sync" role="status"></span>
+  <div id="map"></div>
+  <button id="expandMap" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg><span>全画面</span></button>
+
+  <!-- 📍 現在地に戻るボタン（右下のズームボタンの上に配置・既存UIと干渉しない設計） -->
+  <button id="recenterBtn" class="recenter-btn" onclick="recenterToCurrentLocation()" title="現在地へ戻る" aria-label="現在地へ戻る">
+    <svg id="recenterIcon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="7"></circle>
+      <line x1="12" y1="1" x2="12" y2="5"></line>
+      <line x1="12" y1="19" x2="12" y2="23"></line>
+      <line x1="1" y1="12" x2="5" y2="12"></line>
+      <line x1="19" y1="12" x2="23" y2="12"></line>
+      <circle cx="12" cy="12" r="2" fill="#2563eb"></circle>
+    </svg>
+  </button>
+
+  <!-- 🌟 左下の操作ボタン群 -->
+  <div class="bottom-left-controls">
+    <button id="headingBtn" class="map-floating-btn heading-btn" onclick="toggleHeadingMode()">🧭 追従: オフ</button>
+  </div>
+
+  <details id="legendPanel" hidden open>
+    <summary>凡例</summary>
+    <div class="legend-list">
+  <!-- ☔ 雨量のカラーバー（凡例） -->
+  <div id="rainLegend">
+    <div style="font-weight:bold; margin-bottom:6px; border-bottom:1px solid #ddd; padding-bottom:4px;">雨量 (mm/h)</div>
+    <div class="legend-row"><span class="legend-color" style="background:#b40068;"></span>80〜 (猛烈な雨)</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ff2800;"></span>50〜80 (非常に激しい)</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ff9900;"></span>30〜50 (激しい雨)</div>
+    <div class="legend-row"><span class="legend-color" style="background:#faf500;"></span>20〜30 (強い雨)</div>
+    <div class="legend-row"><span class="legend-color" style="background:#0000ff;"></span>10〜20 (やや強い)</div>
+    <div class="legend-row"><span class="legend-color" style="background:#218cff;"></span>5〜10 (本降り)</div>
+    <div class="legend-row"><span class="legend-color" style="background:#a0d2ff;"></span>1〜5 (弱い雨)</div>
+  </div>
+
+  <!-- 🗾 洪水浸水想定区域 凡例 -->
+  <div id="floodLegend" class="hazard-legend">
+    <div style="font-weight:bold; margin-bottom:5px; border-bottom:1px solid #ddd; padding-bottom:3px;">🌊 洪水浸水想定区域</div>
+    <div class="legend-row"><span class="legend-color" style="background:#0000ff; opacity:0.6;"></span>〜0.5m未満</div>
+    <div class="legend-row"><span class="legend-color" style="background:#00ffff; opacity:0.6;"></span>0.5〜1.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#00ff00; opacity:0.6;"></span>1.0〜2.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ffff00; opacity:0.6;"></span>2.0〜3.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ff8800; opacity:0.6;"></span>3.0〜5.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ff0000; opacity:0.6;"></span>5.0〜10.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#9900cc; opacity:0.6;"></span>10.0m以上</div>
+    <div style="margin-top:4px; font-size:10px; color:#888;">出典: 国土地理院</div>
+  </div>
+
+  <!-- 🟥 土砂災害警戒区域 凡例 -->
+  <div id="sedimentLegend" class="hazard-legend">
+    <div style="font-weight:bold; margin-bottom:5px; border-bottom:1px solid #ddd; padding-bottom:3px;">⛰️ 土砂災害警戒区域</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ff0000;"></span>特別警戒区域（レッド）</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ffff00; border:1px solid #ccc;"></span>警戒区域（イエロー）</div>
+    <div style="margin-top:4px; font-size:10px; color:#888;">出典: 国土地理院</div>
+  </div>
+
+  <!-- 🌊 津波浸水想定 凡例 -->
+  <div id="tsunamiLegend" class="hazard-legend">
+    <div style="font-weight:bold; margin-bottom:5px; border-bottom:1px solid #ddd; padding-bottom:3px;">🌊 津波浸水想定</div>
+    <div class="legend-row"><span class="legend-color" style="background:#00bfff; opacity:0.6;"></span>〜1.0m未満</div>
+    <div class="legend-row"><span class="legend-color" style="background:#0080ff; opacity:0.6;"></span>1.0〜2.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#0000ff; opacity:0.6;"></span>2.0〜5.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#8000ff; opacity:0.6;"></span>5.0〜10.0m</div>
+    <div class="legend-row"><span class="legend-color" style="background:#ff0000; opacity:0.6;"></span>10.0m以上</div>
+    <div style="margin-top:4px; font-size:10px; color:#888;">出典: 国土地理院</div>
+  </div>
+
+    </div>
+  </details>
+
+  <div id="routeInfo" class="route-info-panel" style="flex-direction:column;">
+    <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+      <div>
+        <div class="time" id="routeTime">-- 分</div>
+        <div class="dist" id="routeDist">-- km</div>
+      </div>
+      <button onclick="clearRoute()" class="clear-btn">✖ 終了</button>
+    </div>
+    <div class="route-alt-btns" id="routeAltBtns"></div>
+    <button class="start-navi-btn" onclick="startNavigationMode()">🗺️ 案内開始</button>
+  </div>
+
+  <!-- ナビゲーションバー -->
+  <div id="naviBar">
+    <div class="navi-top">
+      <div class="navi-direction-icon" id="naviDirIcon">⬆️</div>
+      <div class="navi-instruction">
+        <div class="navi-next" id="naviNext">直進</div>
+        <div class="navi-dist-next" id="naviDistNext">---</div>
+      </div>
+    </div>
+    <div class="navi-bottom">
+      <div>
+        <div class="navi-remain" id="naviRemain">-- 分</div>
+        <div class="navi-eta" id="naviEta">到着予定: --:--</div>
+      </div>
+      <button class="navi-stop-btn" onclick="stopNavigation()">■ 案内終了</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="routes_data.js"></script>
+
+<script>
+
+function startApp(){
+  document.getElementById("loginScreen").style.display = "none";
+  document.querySelector(".top-header").style.display = "flex";
+  document.getElementById("map-container").style.display = "block";
+  document.body.classList.add("ready");
+  initMap();
+}
+
+
+window.shareLocation = function(lat, lng, name="現在地") {
+  const url = `https://www.google.com/maps?q=${lat},${lng}`;
+  // ※スマホの共有メニューで「コピー」を選択した際、OS仕様によりtextのみがコピーされる場合があるため、text内にURLを直接含める
+  const shareText = `${name}\n${url}`;
+
+  if (navigator.share) {
+    navigator.share({
+      title: name,
+      text: shareText,
+      url: url
+    }).catch(err => {
+      if (err && err.name !== 'AbortError') {
+        copyLocationFallback(url);
+      }
+    });
+  } else {
+    copyLocationFallback(url);
+  }
+};
+
+function copyLocationFallback(url) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => {
+      alert("位置情報のURLをクリップボードにコピーしました！\n" + url);
+    }).catch(() => {
+      prompt("URLをコピーして共有してください", url);
+    });
+  } else {
+    prompt("URLをコピーして共有してください", url);
+  }
+}
+
+let map;
+
+function initMap(){
+  window.currentMode = 'map';
+
+  map = L.map('map', {zoomControl: false}).setView([35.596,137.909],13);
+  setTimeout(() => { map.invalidateSize(); }, 100);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  // 🔧 バックグラウンド復帰時・画面回転・リサイズ時の確実な再描画処理
+  const safeInvalidateSize = () => {
+    if (!map) return;
+    const container = map.getContainer();
+    // コンテナが表示され、幅と高さが正の値を持っている場合のみ実行（0x0時のタイル消去を防止）
+    if (container && container.offsetWidth > 0 && container.offsetHeight > 0) {
+      // pan: false で中心位置のズレを防止し、animate: false で即座にサイズを同期
+      map.invalidateSize({ pan: false, animate: false });
+    }
+  };
+
+  const forceRedraw = () => {
+    if (!map) return;
+    // 即座に実行
+    safeInvalidateSize();
+    // 次の描画フレームで実行
+    if (window.requestAnimationFrame) {
+      requestAnimationFrame(safeInvalidateSize);
+    }
+    // スマホのアドレスバー伸縮やOSのアニメーション完了に合わせて段階的に実行
+    const delays = [50, 150, 300, 600, 1000, 1500];
+    delays.forEach(d => setTimeout(safeInvalidateSize, d));
+  };
+
+  // ① visibilitychange: 別アプリ・別タブからの復帰
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === 'visible') {
+      forceRedraw();
+    }
+  });
+
+  // ② focus: アプリやタブへのフォーカス復帰
+  window.addEventListener("focus", forceRedraw);
+
+  // ③ pageshow: ブラウザの「戻る／進む」（bfcache）復帰
+  window.addEventListener("pageshow", forceRedraw);
+
+  // ④ resume: iOS PWA/Cordova等の復帰イベント
+  window.addEventListener("resume", forceRedraw);
+
+  // ⑤ orientationchange: 画面回転時
+  window.addEventListener("orientationchange", () => {
+    setTimeout(forceRedraw, 200);
+  });
+  if (window.screen && window.screen.orientation) {
+    window.screen.orientation.addEventListener("change", () => {
+      setTimeout(forceRedraw, 200);
+    });
+  }
+
+  // ⑥ resize: ウィンドウリサイズ・アドレスバー伸縮時
+  window.addEventListener("resize", forceRedraw);
+
+  // ⑦ ResizeObserver: #mapコンテナ自体のサイズ変化を自動検知
+  if (window.ResizeObserver) {
+    const mapEl = document.getElementById('map');
+    if (mapEl) {
+      const ro = new ResizeObserver(() => {
+        safeInvalidateSize();
+      });
+      ro.observe(mapEl);
+    }
+  }
+
+  // 【OpenStreetMap タイルレイヤー】
+  // ※ GitHub Pages では正常に表示されます（タイルのURLは変更していません）。
+  // ※ ローカルで file:// 直接開くと OSM の Tile Usage Policy (Referer必須) によりブロックされるため、
+  //    ローカル動作確認時は localhost 経由（VSCode Live Server や python -m http.server 等）で開いてください。
+  if (location.protocol === 'file:') {
+    console.warn('[GeoSync-Town] file:// プロトコルで開かれています。OpenStreetMap等の外部タイルサーバーはTile Usage Policy（Referer必須）によりブロックされる場合があります。ローカル動作確認時はローカルWebサーバー（http://localhost:...）をご利用ください。詳細はREADME.mdを参照してください。');
+  }
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap contributors'}).addTo(map);
+  const esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}');
+  const gsi = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/ort/{z}/{x}/{y}.jpg', {attribution: '© 国土地理院'});
+  const openTopo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {maxZoom: 17, attribution: '© OpenTopoMap'});
+  const usgsImagery = L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSImagery/MapServer/tile/{z}/{y}/{x}', {attribution: '© USGS'});
+
+  const bounds = [[35.56067448087151,137.8541959968587],[35.64990221454237,138.00811173499673]];
+  const overlayMap = L.imageOverlay('map.png', bounds, { opacity: 0.7 }).addTo(map);
+
+  let layerControl = L.control.layers({
+    "通常地図": osm, "航空写真（Esri）": esri, "航空写真（国土地理院）": gsi, "OpenTopoMap": openTopo, "USGS航空写真": usgsImagery
+  },{"町道図": overlayMap}).addTo(map);
+
+  document.getElementById("opacitySlider").addEventListener("input", e => overlayMap.setOpacity(e.target.value));
+
+// ===============================
+  // 🗾 ハザードマップ（国土地理院）の追加
+  // ===============================
+  // 洪水浸水想定区域（想定最大規模）
+  const floodTile = L.tileLayer(
+    'https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png',
+    { opacity: 0.55, transparent: true, zIndex: 900, maxZoom: 17, maxNativeZoom: 17,
+      attribution: '© 国土地理院ハザードマップポータル' }
+  );
+  // 土砂災害警戒区域（急傾斜地の崩壊）※画像内にレッド・イエロー両方が含まれます
+  const sedimentRedTile = L.tileLayer(
+    'https://disaportaldata.gsi.go.jp/raster/05_kyukeishakeikaikuiki/{z}/{x}/{y}.png',
+    { opacity: 0.7, transparent: true, zIndex: 910, maxZoom: 17, maxNativeZoom: 17,
+      attribution: '© 国土地理院ハザードマップポータル' }
+  );
+  // 土砂災害警戒区域（土石流）※画像内にレッド・イエロー両方が含まれます
+  const sedimentYellowTile = L.tileLayer(
+    'https://disaportaldata.gsi.go.jp/raster/05_dosekiryukeikaikuiki/{z}/{x}/{y}.png',
+    { opacity: 0.7, transparent: true, zIndex: 905, maxZoom: 17, maxNativeZoom: 17,
+      attribution: '© 国土地理院ハザードマップポータル' }
+  );
+  // 津波浸水想定
+  const tsunamiTile = L.tileLayer(
+    'https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/{z}/{x}/{y}.png',
+    { opacity: 0.6, transparent: true, zIndex: 895, maxZoom: 17, maxNativeZoom: 17,
+      attribution: '© 国土地理院ハザードマップポータル' }
+  );
+
+  const layerToggle = layerControl.getContainer().querySelector('.leaflet-control-layers-toggle');
+  layerToggle.title = '地図・防災情報の切り替え';
+  layerToggle.setAttribute('aria-label', layerToggle.title);
+  layerControl.addOverlay(floodTile,        "🌊 洪水浸水想定区域");
+  layerControl.addOverlay(sedimentRedTile,  "🟥 土砂災害警戒（急傾斜地の崩壊）");
+  layerControl.addOverlay(sedimentYellowTile, "🟨 土砂災害警戒（土石流）");
+
+  // 凡例の表示・非表示制御
+  const hazardLegendMap = {
+    "🌊 洪水浸水想定区域": "floodLegend",
+    "🟥 土砂災害警戒（急傾斜地の崩壊）": "sedimentLegend",
+    "🟨 土砂災害警戒（土石流）": "sedimentLegend",
+    "☔ 雨雲レーダー(気象庁)": "rainLegend"
+  };
+  // 凡例の参照カウント（複数レイヤーが同じ凡例を使う場合）
+  const legendRefCount = { floodLegend:0, sedimentLegend:0, tsunamiLegend:0, rainLegend:0 };
+
+  map.on('overlayadd', function(ev) {
+    const legendId = hazardLegendMap[ev.name];
+    if (legendId) {
+      legendRefCount[legendId] = (legendRefCount[legendId] || 0) + 1;
+      document.getElementById('legendPanel').hidden = false;
+      document.getElementById(legendId).style.display = 'block';
+    }
+  });
+  map.on('overlayremove', function(ev) {
+    const legendId = hazardLegendMap[ev.name];
+    if (legendId) {
+      legendRefCount[legendId] = Math.max(0, (legendRefCount[legendId] || 1) - 1);
+      document.getElementById('legendPanel').hidden = !Object.values(legendRefCount).some(Boolean);
+      if (legendRefCount[legendId] === 0) document.getElementById(legendId).style.display = 'none';
+    }
+  });
+
+  // ===============================
+  // ☔ 雨雲レーダーの追加
+  // ===============================
+  fetch("https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json")
+    .then(res => res.json())
+    .then(data => {
+      const latest = data[0].basetime;
+      const radarLayer = L.tileLayer(`https://www.jma.go.jp/bosai/jmatile/data/nowc/${latest}/none/${latest}/surf/hrpns/{z}/{x}/{y}.png`, {
+        opacity: 0.6, transparent: true, zIndex: 1000, maxNativeZoom: 10, maxZoom: 18
+      });
+      layerControl.addOverlay(radarLayer, "☔ 雨雲レーダー(気象庁)");
+    }).catch(e => console.log("雨雲レーダーの取得に失敗しました"));
+
+  window.addHistory = function(name, lat, lng) {
+    let hist = JSON.parse(localStorage.getItem("searchHistory") || "[]");
+    hist = hist.filter(h => h.name !== name);
+    hist.unshift({ name, lat, lng });
+    if (hist.length > 5) hist.pop();
+    localStorage.setItem("searchHistory", JSON.stringify(hist));
+    renderLists();
+  };
+
+  window.addFavorite = function(lat, lng, defaultName) {
+    const name = prompt("お気に入りの名前を入力", defaultName);
+    if (!name) return;
+    let favs = JSON.parse(localStorage.getItem("favorites") || "[]");
+    favs.push({ name, lat, lng });
+    localStorage.setItem("favorites", JSON.stringify(favs));
+    alert(`「${name}」を登録しました！`);
+    renderLists();
+  };
+
+  window.removeFavorite = function(index) {
+    if (!confirm("削除しますか？")) return;
+    let favs = JSON.parse(localStorage.getItem("favorites") || "[]");
+    favs.splice(index, 1);
+    localStorage.setItem("favorites", JSON.stringify(favs));
+    renderLists();
+  };
+
+  window.useLocationAsDest = function(lat, lng, name) {
+    switchTab('route');
+    document.getElementById("dest").value = name;
+    setDestMarker(L.latLng(lat, lng), name);
+    tryDrawRoute();
+  };
+
+  window.useLocationAsStart = function(lat, lng, name) {
+    switchTab('route');
+    setStartMarker(L.latLng(lat, lng), name);
+    document.getElementById("startDest").value = name;
+    tryDrawRoute();
+  };
+
+  window.renderLists = function() {
+    let hist = JSON.parse(localStorage.getItem("searchHistory") || "[]");
+    const btnStyle = "padding:5px 9px; font-size:11px; font-weight:bold; color:white; border:none; border-radius:5px; cursor:pointer;";
+    let hHtml = hist.length ? hist.map(h => `
+      <div style="display:flex; justify-content:space-between; align-items:center; background:#f9fafb; border:1px solid #e5e7eb; padding:8px 12px; border-radius:8px; margin-bottom:6px;">
+        <div style="font-size:13px; color:#374151; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1;">${h.name}</div>
+        <div style="display:flex; gap:5px; margin-left:8px; flex-shrink:0;">
+          <button onclick="useLocationAsStart(${h.lat}, ${h.lng}, '${h.name}')" style="${btnStyle} background:#10b981;">🚩 出発</button>
+          <button onclick="useLocationAsDest(${h.lat}, ${h.lng}, '${h.name}')" style="${btnStyle} background:#3b82f6;">🏁 到着</button>
+        </div>
+      </div>
+    `).join("") : "<div style='font-size:12px; color:#9ca3af;'>履歴はありません</div>";
+    document.getElementById("historyList").innerHTML = hHtml;
+
+    let favs = JSON.parse(localStorage.getItem("favorites") || "[]");
+    let fHtml = favs.length ? favs.map((f, i) => `
+      <div style="display:flex; justify-content:space-between; align-items:center; background:#f9fafb; border:1px solid #e5e7eb; padding:8px 12px; border-radius:8px; margin-bottom:6px;">
+        <div style="font-size:13px; font-weight:bold; color:#374151; flex:1;">${f.name}</div>
+        <div style="display:flex; gap:5px; margin-left:8px; flex-shrink:0;">
+          <button onclick="useLocationAsStart(${f.lat}, ${f.lng}, '${f.name}')" style="${btnStyle} background:#10b981;">🚩 出発</button>
+          <button onclick="useLocationAsDest(${f.lat}, ${f.lng}, '${f.name}')" style="${btnStyle} background:#3b82f6;">🏁 到着</button>
+          <button onclick="removeFavorite(${i})" style="${btnStyle} background:#ef4444;">✖</button>
+        </div>
+      </div>
+    `).join("") : "<div style='font-size:12px; color:#9ca3af;'>お気に入りはありません</div>";
+    document.getElementById("favoriteList").innerHTML = fHtml;
+  };
+
+  const expand = document.getElementById('expandMap');
+  function setExpanded(enabled) {
+    document.body.classList.toggle('expanded', enabled);
+    expand.setAttribute('aria-pressed', String(enabled));
+    expand.querySelector('span').textContent = enabled ? '元に戻す' : '全画面';
+    map.invalidateSize({animate: false});
+  }
+  expand.onclick = () => setExpanded(!document.body.classList.contains('expanded'));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.body.classList.contains('expanded')) setExpanded(false);
+  });
+
+  const quickSearch = document.getElementById('quickSearch');
+  const query = document.getElementById('query');
+  quickSearch.onsubmit = async event => {
+    event.preventDefault();
+    const text = query.value.trim().normalize('NFKC');
+    if (!text) return;
+    query.blur();
+    if (/^\d+(号線?)?$/.test(text) || window.routeNumberData?.some(r => r.routeNumber === text)) {
+      switchTab('route-number');
+      document.getElementById('routeNumberInput').value = text;
+      toggleRouteClearBtn();
+      searchRouteNumber();
+      return;
+    }
+    const button = quickSearch.querySelector('button');
+    button.disabled = true;
+    try {
+      const point = await getLatLngFromText(text);
+      if (window.currentMode !== 'map' || query.value.trim().normalize('NFKC') !== text) return;
+      if (!point) return alert('場所が見つかりません。市町村名も入力してください。');
+      map.setView(point, 16, {animate: false});
+      map.fire('click', {latlng: point});
+    } catch {
+      alert('場所を検索できませんでした。通信状態を確認してください。');
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  window.switchTab = function(mode) {
+    quickSearch.hidden = mode !== 'map';
+    document.querySelectorAll('.tab-btn').forEach(b => b.removeAttribute('aria-current'));
+    document.getElementById('tab-' + mode).setAttribute('aria-current', 'page');
+    document.querySelector('.top-header').scrollTop = 0;
+    window.currentMode = mode;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('routeSearchArea').style.display = 'none';
+    document.getElementById('routeNumberSearchArea').style.display = 'none';
+    document.getElementById('favoriteArea').style.display = 'none';
+    document.getElementById('routeInfo').style.display = 'none';
+
+    if (mode === 'map') document.getElementById('tab-map').classList.add('active');
+    else if (mode === 'route') {
+      document.getElementById('tab-route').classList.add('active');
+      document.getElementById('routeSearchArea').style.display = 'flex';
+      if (routeLine) document.getElementById('routeInfo').style.display = 'flex';
+    } else if (mode === 'route-number') {
+      document.getElementById('tab-route-number').classList.add('active');
+      document.getElementById('routeNumberSearchArea').style.display = 'flex';
+    } else if (mode === 'favorite') {
+      document.getElementById('tab-favorite').classList.add('active');
+      document.getElementById('favoriteArea').style.display = 'block';
+      renderLists();
+    }
+    setTimeout(() => { map.invalidateSize(); }, 100);
+  }
+
+  // ===============================
+  // 🧭 ヘディングアップ ＆ 現在地
+  // ===============================
+  let userMarker;
+  let trackingMode = 0;
+  let lastHeading = 0;
+  let lastRouteUpdate = 0;
+  let lastPosTime = 0; // 最終位置情報取得時刻
+  let inputMode = 'map'; // 'map' or 'search'
+  let pickTarget = null; // 'start' or 'dest'
+
+  window.toggleHeadingMode = function() {
+    trackingMode = (trackingMode + 1) % 3;
+    const btn = document.getElementById('headingBtn');
+    const mapEl = document.getElementById('map');
+
+    if (trackingMode === 0) {
+      btn.innerText = "🧭 追従: オフ"; btn.style.background = "white"; btn.style.color = "#3b82f6";
+      mapEl.style.transform = "rotate(0deg) scale(1)";
+      document.querySelector('.leaflet-control-container').style.display = 'block';
+      map.dragging.enable();
+    } else if (trackingMode === 1) {
+      btn.innerText = "🧭 追従: 北上"; btn.style.background = "#3b82f6"; btn.style.color = "white";
+      mapEl.style.transform = "rotate(0deg) scale(1)";
+      document.querySelector('.leaflet-control-container').style.display = 'block';
+      map.dragging.enable();
+      if(userMarker) map.setView(userMarker.getLatLng(), map.getZoom());
+    } else if (trackingMode === 2) {
+      btn.innerText = "🧭 追従: 進行方向"; btn.style.background = "#f59e0b"; btn.style.color = "white";
+      map.dragging.disable();
+      document.querySelector('.leaflet-control-container').style.display = 'none';
+      if(userMarker) map.setView(userMarker.getLatLng(), map.getZoom());
+      mapEl.style.transform = `rotate(${-lastHeading}deg) scale(1.4)`;
+    }
+  };
+
+  map.on('dragstart', function() {
+    if (trackingMode === 1) {
+      trackingMode = 0;
+      const btn = document.getElementById('headingBtn');
+      btn.innerText = "🧭 追従: オフ"; btn.style.background = "white"; btn.style.color = "#3b82f6";
+    }
+  });
+
+  // 🌟 現在地シェアボタンから呼ばれる関数
+  window.shareCurrentLocation = function() {
+    if (userMarker) {
+      const lat = userMarker.getLatLng().lat;
+      const lng = userMarker.getLatLng().lng;
+      shareLocation(lat, lng, "現在地");
+    } else {
+      alert("現在地を取得中です。少しお待ちください。");
+    }
+  };
+
+  // ⭐ 現在地をお気に入り登録
+  window.addCurrentLocationToFavorite = function() {
+    if (!userMarker) { alert("現在地を取得中です。少しお待ちください。"); return; }
+    const lat = userMarker.getLatLng().lat;
+    const lng = userMarker.getLatLng().lng;
+    addFavorite(lat, lng, "現在地");
+  };
+
+  // ==========================================
+  // 📍 地図を現在地へ移動（「現在地に戻る」ボタン）
+  // ==========================================
+  window.recenterToCurrentLocation = function() {
+    const btn = document.getElementById('recenterBtn');
+
+    if (!navigator.geolocation) {
+      alert("お使いのブラウザは位置情報の取得に対応していません。");
+      return;
+    }
+
+    // 既に取得済みの現在地マーカーがあり、かつ情報が十分新しい（60秒以内）場合は即座に現在地へスムーズ移動
+    const now = Date.now();
+    if (userMarker && (now - lastPosTime < 60000)) {
+      const targetZoom = Math.max(map.getZoom(), 15);
+      map.flyTo(userMarker.getLatLng(), targetZoom, { animate: true, duration: 1.0 });
+
+      // ユーザーが自由に操作できるよう、進行方向固定などの追従モードは解除してパン・ズーム可能にする
+      if (trackingMode === 2) {
+        trackingMode = 0;
+        const hBtn = document.getElementById('headingBtn');
+        if (hBtn) { hBtn.innerText = "🧭 追従: オフ"; hBtn.style.background = "white"; hBtn.style.color = "#3b82f6"; }
+        document.getElementById('map').style.transform = "rotate(0deg) scale(1)";
+        document.querySelector('.leaflet-control-container').style.display = 'block';
+        map.dragging.enable();
+      }
+      return;
+    }
+
+    // まだ現在地が未取得または古い場合は、ボタンをローディング状態にして最新位置を取得
+    if (btn) btn.classList.add('loading');
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        if (btn) btn.classList.remove('loading');
+        lastPosTime = Date.now();
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
+        if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) lastHeading = pos.coords.heading;
+
+        // 既存の現在地マーカー（userMarker）を再利用し、重複生成を防ぐ
+        if (!userMarker) {
+          userMarker = L.circleMarker([lat, lng], { radius: 8, fillColor: "#3b82f6", color: "#ffffff", weight: 3, opacity: 1, fillOpacity: 1 }).addTo(map);
+          userMarker.bindPopup(`
+            <div style="text-align:center;"><b>現在地</b><br>
+            <button class="btn-share" onclick="shareLocation(${lat}, ${lng}, '現在地')" style="margin-top:5px; padding:6px; color:white; border:none; border-radius:4px; font-weight:bold;">📤 現在地をシェア</button></div>
+          `);
+        } else {
+          userMarker.setLatLng([lat, lng]);
+        }
+
+        // 現在地の使い勝手を考慮したズームレベルで移動
+        const targetZoom = Math.max(map.getZoom(), 15);
+        map.flyTo([lat, lng], targetZoom, { animate: true, duration: 1.0 });
+
+        // 常時追従にはせず、ユーザーが自由に地図を操作可能にする
+        if (trackingMode === 2) {
+          trackingMode = 0;
+          const hBtn = document.getElementById('headingBtn');
+          if (hBtn) { hBtn.innerText = "🧭 追従: オフ"; hBtn.style.background = "white"; hBtn.style.color = "#3b82f6"; }
+          document.getElementById('map').style.transform = "rotate(0deg) scale(1)";
+          document.querySelector('.leaflet-control-container').style.display = 'block';
+          map.dragging.enable();
+        }
+      },
+      err => {
+        if (btn) btn.classList.remove('loading');
+        // 位置情報エラーの原因を分かりやすく提示
+        switch (err.code) {
+          case err.PERMISSION_DENIED:
+            alert("現在地を取得できません。ブラウザの位置情報の許可を確認してください。");
+            break;
+          case err.POSITION_UNAVAILABLE:
+            alert("位置情報を取得できませんでした。電波やGPSの受信状態を確認してください。");
+            break;
+          case err.TIMEOUT:
+            alert("位置情報の取得がタイムアウトしました。再度お試しください。");
+            break;
+          default:
+            alert("現在地の取得に失敗しました。(" + (err.message || "エラー") + ")");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
+    );
+  };
+
+  navigator.geolocation.watchPosition(pos => {
+    lastPosTime = Date.now();
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) lastHeading = pos.coords.heading;
+
+    if (!userMarker) {
+      userMarker = L.circleMarker([lat, lng], { radius: 8, fillColor: "#3b82f6", color: "#ffffff", weight: 3, opacity: 1, fillOpacity: 1 }).addTo(map);
+      userMarker.bindPopup(`
+        <div style="text-align:center;"><b>現在地</b><br>
+        <button class="btn-share" onclick="shareLocation(${lat}, ${lng}, '現在地')" style="margin-top:5px; padding:6px; color:white; border:none; border-radius:4px; font-weight:bold;">📤 現在地をシェア</button></div>
+      `);
+      map.setView([lat, lng], 15);
+    } else {
+      userMarker.setLatLng([lat, lng]);
+      userMarker.setPopupContent(`
+        <div style="text-align:center;"><b>現在地</b><br>
+        <button class="btn-share" onclick="shareLocation(${lat}, ${lng}, '現在地')" style="margin-top:5px; padding:6px; color:white; border:none; border-radius:4px; font-weight:bold;">📤 現在地をシェア</button></div>
+      `);
+    }
+
+    if (trackingMode > 0) map.setView([lat, lng]);
+    if (trackingMode === 2) document.getElementById('map').style.transform = `rotate(${-lastHeading}deg) scale(1.4)`;
+
+    // ① リアルタイムルート更新（10秒間隔）
+    if (routeLine && destMarker) {
+      const now = Date.now();
+      if (now - lastRouteUpdate > 10000) {
+        lastRouteUpdate = now;
+        const startVal = document.getElementById('startDest').value.trim();
+        if (startVal === '' || startVal === '現在地') {
+          tryDrawRoute();
+        }
+      }
+    }
+  }, err => { }, { enableHighAccuracy: true, timeout: 10000 });
+
+  let startMarker, destMarker, routeLine;
+  const redIcon = L.icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png', shadowUrl: 'https://unpkg.com/leaflet/dist/images/marker-shadow.png', iconSize:[25, 41], iconAnchor:[12, 41], popupAnchor:[1, -34], shadowSize:[41, 41] });
+  const greenIcon = L.icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png', shadowUrl: 'https://unpkg.com/leaflet/dist/images/marker-shadow.png', iconSize:[25, 41], iconAnchor:[12, 41], popupAnchor:[1, -34], shadowSize:[41, 41] });
+
+  async function getLatLngFromText(text) {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(text)}`);
+    const data = await res.json();
+    return data.length ? L.latLng(parseFloat(data[0].lat), parseFloat(data[0].lon)) : null;
+  }
+
+  function setStartMarker(latLng, label) {
+    if (!startMarker) {
+      startMarker = L.marker(latLng, { icon: greenIcon, draggable: true }).addTo(map);
+      startMarker.on('dragend', () => { document.getElementById("startDest").value = "地図で指定"; tryDrawRoute(); });
+    } else startMarker.setLatLng(latLng);
+    startMarker.bindPopup(`<div style="text-align:center;"><b>${label}</b><div class="popup-buttons"><a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${latLng.lat},${latLng.lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a><button class="btn-share" onclick="shareLocation(${latLng.lat}, ${latLng.lng}, '${label}')">📤 シェア</button><button class="btn-fav" onclick="addFavorite(${latLng.lat}, ${latLng.lng}, '${label}')">⭐ 登録</button></div></div>`).openPopup();
+    document.getElementById("startDest").value = label;
+  }
+
+  function setDestMarker(latLng, label) {
+    if (!destMarker) {
+      destMarker = L.marker(latLng, { icon: redIcon, draggable: true }).addTo(map);
+      destMarker.on('dragend', () => { document.getElementById("dest").value = "地図で指定"; tryDrawRoute(); });
+    } else destMarker.setLatLng(latLng);
+    destMarker.bindPopup(`<div style="text-align:center;"><b>${label}</b><div class="popup-buttons"><a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${latLng.lat},${latLng.lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a><button class="btn-share" onclick="shareLocation(${latLng.lat}, ${latLng.lng}, '${label}')">📤 シェア</button><button class="btn-fav" onclick="addFavorite(${latLng.lat}, ${latLng.lng}, '${label}')">⭐ 登録</button></div></div>`).openPopup();
+    document.getElementById("dest").value = label;
+  }
+
+  let allRoutes = []; // 複数ルート案を保持
+  let routeLines = []; // 複数ポリラインを保持
+  let activeRouteIdx = 0;
+  let naviSteps = [];
+  let naviStepIdx = 0;
+  let naviInterval = null;
+
+  const ROUTE_COLORS = ['#2563eb', '#10b981', '#f59e0b'];
+  const ROUTE_LABELS = ['ルート1', 'ルート2', 'ルート3'];
+
+  async function tryDrawRoute() {
+    let startLatLng;
+    const startInput = document.getElementById("startDest").value.trim();
+    if (startInput === "" || startInput === "現在地") {
+      if (!userMarker) return;
+      startLatLng = userMarker.getLatLng();
+      if(startMarker) { map.removeLayer(startMarker); startMarker = null; }
+    } else if (startMarker) startLatLng = startMarker.getLatLng(); else return;
+
+    if (!destMarker) return;
+    const destLatLng = destMarker.getLatLng();
+
+    try {
+      const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${startLatLng.lng},${startLatLng.lat};${destLatLng.lng},${destLatLng.lat}?overview=full&geometries=geojson&alternatives=true&steps=true`);
+      const json = await res.json();
+      if (json.code !== "Ok") return alert("ルートが見つかりませんでした");
+
+      // 既存ルートラインをすべて削除
+      routeLines.forEach(l => map.removeLayer(l));
+      routeLines = [];
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+
+      allRoutes = json.routes;
+      activeRouteIdx = 0;
+
+      // 全ルートを描画（非アクティブは薄く）
+      allRoutes.forEach((r, i) => {
+        const coords = r.geometry.coordinates.map(c => [c[1], c[0]]);
+        const pl = L.polyline(coords, {
+          color: ROUTE_COLORS[i] || '#888',
+          weight: i === 0 ? 7 : 5,
+          opacity: i === 0 ? 0.9 : 0.4
+        }).addTo(map);
+        routeLines.push(pl);
+      });
+      routeLine = routeLines[0]; // 互換性のため
+      map.fitBounds(routeLines[0].getBounds(), { padding:[40, 40] });
+
+      // ルート切替ボタンを生成
+      const altBtns = document.getElementById('routeAltBtns');
+      altBtns.innerHTML = allRoutes.map((r, i) => {
+        const dist = r.distance < 1000 ? Math.round(r.distance) + 'm' : (r.distance/1000).toFixed(1) + 'km';
+        const min = Math.ceil(r.duration / 60);
+        const time = min >= 60 ? Math.floor(min/60) + 'h' + (min%60) + 'm' : min + '分';
+        return `<button class="route-alt-btn${i===0?' active':''}" onclick="selectRoute(${i})" style="border-color:${ROUTE_COLORS[i]||'#888'};${i===0?'background:'+ROUTE_COLORS[i]+';color:white;':''}">` +
+          `${ROUTE_LABELS[i]}<br><small>${dist} ${time}</small></button>`;
+      }).join('');
+
+      // アクティブルートの情報を表示
+      showRouteInfo(0);
+
+      const destName = document.getElementById("dest").value;
+      if (destName && destName !== "地図で指定") addHistory(destName, destLatLng.lat, destLatLng.lng);
+
+    } catch(e) { console.error(e); }
+  }
+
+  function showRouteInfo(idx) {
+    if (!allRoutes[idx]) return;
+    const r = allRoutes[idx];
+    const dist = r.distance, dur = r.duration;
+    document.getElementById("routeDist").innerText = "距離: " + (dist < 1000 ? Math.round(dist) + " m" : (dist/1000).toFixed(1) + " km");
+    const m = Math.ceil(dur / 60);
+    document.getElementById("routeTime").innerText = m >= 60 ? Math.floor(m/60) + "時間 " + (m%60) + "分" : m + " 分";
+    if (window.currentMode === 'route') document.getElementById("routeInfo").style.display = "flex";
+  }
+
+  window.selectRoute = function(idx) {
+    if (!allRoutes[idx]) return;
+    activeRouteIdx = idx;
+    // ラインの太さ・透明度を更新
+    routeLines.forEach((pl, i) => {
+      pl.setStyle({ weight: i === idx ? 7 : 5, opacity: i === idx ? 0.9 : 0.35 });
+      if (i === idx) pl.bringToFront();
+    });
+    routeLine = routeLines[idx];
+    // ボタンのアクティブ状態を更新
+    document.querySelectorAll('.route-alt-btn').forEach((btn, i) => {
+      btn.classList.toggle('active', i === idx);
+      btn.style.background = i === idx ? ROUTE_COLORS[i] || '#888' : '';
+      btn.style.color = i === idx ? 'white' : '';
+      btn.style.borderColor = ROUTE_COLORS[i] || '#888';
+    });
+    showRouteInfo(idx);
+  };
+
+  // ===== 🗺️ GoogleMaps風 案内開始 =====
+  window.startNavigationMode = function() {
+    if (!userMarker) { alert("現在地を取得中です。"); return; }
+    if (!allRoutes[activeRouteIdx]) { alert("先にルートを検索してください。"); return; }
+
+    // ステップ情報を取得
+    naviSteps = [];
+    const legs = allRoutes[activeRouteIdx].legs || [];
+    legs.forEach(leg => {
+      (leg.steps || []).forEach(step => naviSteps.push(step));
+    });
+    naviStepIdx = 0;
+
+    // ルート情報パネルを隠す
+    document.getElementById('routeInfo').style.display = 'none';
+    switchTab('map');
+
+    // 現在地を拡大してナビモードへ
+    const pos = userMarker.getLatLng();
+    map.flyTo(pos, 17, { animate: true, duration: 1.2 });
+
+    // 進行方向追従モードをON
+    trackingMode = 2;
+    const btn = document.getElementById('headingBtn');
+    btn.innerText = "🧭 追従: 進行方向"; btn.style.background = "#f59e0b"; btn.style.color = "white";
+    map.dragging.disable();
+    document.querySelector('.leaflet-control-container').style.display = 'none';
+    document.getElementById('map').style.transform = `rotate(${-lastHeading}deg) scale(1.4)`;
+
+    // ナビバー表示
+    document.getElementById('naviBar').style.display = 'block';
+    updateNaviBar();
+
+    // 定期更新（5秒ごとにナビ情報を更新）
+    if (naviInterval) clearInterval(naviInterval);
+    naviInterval = setInterval(updateNaviBar, 5000);
+  };
+
+  window.stopNavigation = function() {
+    if (naviInterval) { clearInterval(naviInterval); naviInterval = null; }
+    document.getElementById('naviBar').style.display = 'none';
+    // 追従モードをオフ
+    trackingMode = 0;
+    const btn = document.getElementById('headingBtn');
+    btn.innerText = "🧭 追従: オフ"; btn.style.background = "white"; btn.style.color = "#3b82f6";
+    document.getElementById('map').style.transform = "rotate(0deg) scale(1)";
+    document.querySelector('.leaflet-control-container').style.display = 'block';
+    map.dragging.enable();
+    switchTab('route');
+  };
+
+  function updateNaviBar() {
+    if (!allRoutes[activeRouteIdx] || !userMarker) return;
+    const r = allRoutes[activeRouteIdx];
+    const dur = r.duration;
+    const dist = r.distance;
+    const m = Math.ceil(dur / 60);
+    document.getElementById('naviRemain').innerText = m >= 60 ? Math.floor(m/60) + "時間" + (m%60) + "分" : m + " 分";
+    const eta = new Date(Date.now() + dur * 1000);
+    document.getElementById('naviEta').innerText = '到着予定: ' + eta.getHours().toString().padStart(2,'0') + ':' + eta.getMinutes().toString().padStart(2,'0');
+
+    // 現在地に最も近いステップを探す
+    if (naviSteps.length > 0) {
+      const pos = userMarker.getLatLng();
+      let minDist = Infinity, bestIdx = 0;
+      naviSteps.forEach((step, i) => {
+        if (step.maneuver && step.maneuver.location) {
+          const [sLng, sLat] = step.maneuver.location;
+          const d = pos.distanceTo(L.latLng(sLat, sLng));
+          if (d < minDist) { minDist = d; bestIdx = i; }
+        }
+      });
+      naviStepIdx = Math.min(bestIdx + 1, naviSteps.length - 1);
+      const step = naviSteps[naviStepIdx];
+      const type = step.maneuver ? step.maneuver.type : '';
+      const modifier = step.maneuver ? (step.maneuver.modifier || '') : '';
+      document.getElementById('naviDirIcon').innerText = getTurnIcon(type, modifier);
+      const name = step.name || '目的地方面';
+      document.getElementById('naviNext').innerText = getManeuverText(type, modifier) + (name ? '「' + name + '」' : '');
+      const stepDist = step.distance || 0;
+      document.getElementById('naviDistNext').innerText = stepDist < 1000 ? Math.round(stepDist) + 'm 先' : (stepDist/1000).toFixed(1) + 'km 先';
+    }
+  }
+
+  function getTurnIcon(type, modifier) {
+    if (type === 'arrive') return '🏁';
+    if (type === 'depart') return '🚀';
+    if (modifier === 'left') return '⬅️';
+    if (modifier === 'right') return '➡️';
+    if (modifier === 'slight left') return '↖️';
+    if (modifier === 'slight right') return '↗️';
+    if (modifier === 'sharp left') return '↩️';
+    if (modifier === 'sharp right') return '↪️';
+    if (modifier === 'uturn') return '🔄';
+    return '⬆️';
+  }
+
+  function getManeuverText(type, modifier) {
+    if (type === 'arrive') return '目的地に到着';
+    if (type === 'depart') return '出発';
+    if (modifier === 'left') return '左折';
+    if (modifier === 'right') return '右折';
+    if (modifier === 'slight left') return 'やや左';
+    if (modifier === 'slight right') return 'やや右';
+    if (modifier === 'sharp left') return '鋭角左折';
+    if (modifier === 'sharp right') return '鋭角右折';
+    if (modifier === 'uturn') return 'Uターン';
+    return '直進';
+  }
+
+  window.startNavi = async function(){
+    const startInput = document.getElementById("startDest").value.trim();
+    const destInput = document.getElementById("dest").value.trim();
+    if (!destInput) return alert("目的地を入力してください");
+
+    const navBtn = document.getElementById("navBtn"); navBtn.innerText = "検索中..."; navBtn.disabled = true;
+    try {
+      if (startInput !== "" && startInput !== "現在地" && startInput !== "地図で指定") setStartMarker(await getLatLngFromText(startInput), startInput);
+      if (destInput !== "地図で指定") setDestMarker(await getLatLngFromText(destInput), destInput);
+      await tryDrawRoute();
+    } catch(e) { alert("エラーが発生しました"); } finally { navBtn.innerText = "検索"; navBtn.disabled = false; }
+  }
+
+  // ② 入力モード切替
+  window.setInputMode = function(mode) {
+    inputMode = mode;
+    const startEl = document.getElementById('startDest');
+    const destEl = document.getElementById('dest');
+    const mapBtn = document.getElementById('modeMapBtn');
+    const searchBtn = document.getElementById('modeSearchBtn');
+    const navBtn = document.getElementById('navBtn');
+    pickTarget = null;
+    startEl.classList.remove('picking');
+    destEl.classList.remove('picking');
+    document.getElementById('pickHint').style.display = 'none';
+
+    if (mode === 'map') {
+      mapBtn.classList.add('active'); searchBtn.classList.remove('active');
+      startEl.readOnly = true; destEl.readOnly = true;
+      startEl.placeholder = '現在地（タップで変更）';
+      destEl.placeholder = '地図をタップして目的地を指定';
+      navBtn.style.display = 'none';
+    } else {
+      searchBtn.classList.add('active'); mapBtn.classList.remove('active');
+      startEl.readOnly = false; destEl.readOnly = false;
+      startEl.placeholder = '出発地を入力（空欄=現在地）';
+      destEl.placeholder = '目的地を入力して検索';
+      navBtn.style.display = '';
+    }
+  };
+
+  window.activatePick = function(target) {
+    if (inputMode !== 'map') return;
+    pickTarget = target;
+    const startEl = document.getElementById('startDest');
+    const destEl = document.getElementById('dest');
+    startEl.classList.remove('picking');
+    destEl.classList.remove('picking');
+    if (target === 'start') startEl.classList.add('picking');
+    else destEl.classList.add('picking');
+    document.getElementById('pickHint').style.display = 'block';
+  };
+
+  // ③ ショートカット目的地
+  window.quickDest = function(lat, lng, name) {
+    switchTab('route');
+    setDestMarker(L.latLng(lat, lng), name);
+    document.getElementById('dest').value = name;
+    // 出発地が未設定なら現在地を使用
+    const startVal = document.getElementById('startDest').value.trim();
+    if (startVal === '' || startVal === '現在地（タップで変更）') {
+      document.getElementById('startDest').value = '現在地';
+    }
+    tryDrawRoute();
+  };
+
+  map.on('click', function(e) {
+    if (window.currentMode === 'route') {
+      if (pickTarget === 'start') {
+        setStartMarker(e.latlng, '指定した出発地');
+        pickTarget = null;
+        document.getElementById('startDest').classList.remove('picking');
+        document.getElementById('pickHint').style.display = 'none';
+      } else {
+        setDestMarker(e.latlng, '指定した目的地');
+        pickTarget = null;
+        document.getElementById('dest').classList.remove('picking');
+        document.getElementById('pickHint').style.display = 'none';
+      }
+      tryDrawRoute();
+    }
+    else if (window.currentMode === 'map' || window.currentMode === 'route-number') {
+      L.popup().setLatLng(e.latlng).setContent(`<div style="text-align:center;"><b>指定地点</b><div class="popup-buttons">${window.canPost ? '<button style="background:#1359ce" onclick="openSite('+e.latlng.lat+','+e.latlng.lng+')">現場を登録</button>' : ''}<a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${e.latlng.lat},${e.latlng.lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a><button class="btn-share" onclick="shareLocation(${e.latlng.lat}, ${e.latlng.lng}, '指定地点')">📤 シェア</button><button class="btn-fav" onclick="addFavorite(${e.latlng.lat}, ${e.latlng.lng}, 'お気に入り地点')">⭐ 登録</button></div></div>`).openOn(map);
+    }
+  });
+
+  map.on('contextmenu', function(e) { if (window.currentMode === 'route') { setStartMarker(e.latlng, '指定した出発地'); tryDrawRoute(); } });
+
+  // ===============================
+  // 🛣️ 路線番号検索機能
+  // ===============================
+  // routes_data.js から読み込まれたグローバル変数を使用
+  console.log('✅ 路線データロード完了: ' + (window.routeNumberData ? window.routeNumberData.length + '件' : 'エラー'));
+  if (window.routeNumberData) {
+    console.log('サンプルデータ:', window.routeNumberData.slice(0, 3));
+  }
+
+  let routeNumberMarkers = []; // 検索結果マーカーを保持
+  let activeRouteNumberMarker = null; // 現在表示中の「表示」マーカー
+
+  // 全角英数字を半角に変換し、小文字化する関数
+  function normalizeString(str) {
+    if (!str) return '';
+    return str.replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(s) {
+      return String.fromCharCode(s.charCodeAt(0) - 0xFEE0);
+    }).toLowerCase();
+  }
+
+  // 4桁の路線番号を「町道○号線（XXXX）」の形式に変換する関数
+  function formatRouteLabel(routeNumber) {
+    if (routeNumber && /^\d{4}$/.test(routeNumber)) {
+      const num = parseInt(routeNumber.substring(1), 10);
+      return `町道${num}号線（${routeNumber}）`;
+    }
+    return routeNumber || '';
+  }
+
+  window.searchRouteNumber = function() {
+    const input = document.getElementById('routeNumberInput').value.trim();
+    if (!input) {
+      alert('路線番号を入力してください');
+      return;
+    }
+
+    console.log('検索入力:', input);
+    console.log('保持しているデータ件数:', window.routeNumberData ? window.routeNumberData.length : '0');
+
+    if (!window.routeNumberData || window.routeNumberData.length === 0) {
+      alert('路線データが読み込まれていません。ページを再読み込みしてください。');
+      return;
+    }
+
+    // 既存マーカーを削除
+    routeNumberMarkers.forEach(m => map.removeLayer(m));
+    routeNumberMarkers = [];
+
+    // 検索入力文字列の正規化
+    const normalizedInput = normalizeString(input);
+    const inputNum = parseInt(normalizedInput, 10);
+    const isInputNum = !isNaN(inputNum);
+
+    // 入力されたキーワードで部分一致、または数値一致検索
+    const results = window.routeNumberData.filter(r => {
+      const displayLabel = formatRouteLabel(r.routeNumber);
+      const normalizedDisplay = normalizeString(displayLabel);
+      const normalizedRoute = normalizeString(r.routeNumber);
+
+      // A. 路線名に数字以外の文字（漢字や「号」「線」など）が含まれている場合（例: "吉原線", "大草線", "3号線" など）
+      if (/[^\d]/.test(r.routeNumber)) {
+        // 部分一致を許可
+        if (normalizedDisplay.includes(normalizedInput) || normalizedRoute.includes(normalizedInput)) {
+          return true;
+        }
+      }
+      // B. 路線名が4桁の半角数値のみの場合（例: "2003", "3112" など）
+      else if (/^\d{4}$/.test(r.routeNumber)) {
+        // 1. 完全一致（4桁フルで入力された場合）
+        if (normalizedRoute === normalizedInput) {
+          return true;
+        }
+        // 2. 数値での一致（下3桁の数値が一致するか確認）
+        if (isInputNum) {
+          const lastThreeNum = parseInt(r.routeNumber.substring(1), 10);
+          if (lastThreeNum === inputNum) {
+            return true;
+          }
+        }
+      }
+      return false;
+    });
+
+    console.log('検索結果:', results);
+
+    if (results.length === 0) {
+      document.getElementById('routeNumberResultList').innerHTML =
+        `<div style="font-size:12px; color:#ef4444; text-align: center; padding: 20px;">「${input}」は見つかりません<br><small style="color:#9ca3af;">登録されている路線番号を確認してください</small></div>`;
+      return;
+    }
+
+    // 検索結果を表示（マーカーは「表示」ボタンを押したときだけ追加）
+    let resultHtml = '';
+    results.forEach((result, idx) => {
+      const displayLabel = formatRouteLabel(result.routeNumber);
+
+      resultHtml += `
+        <div style="background: #f9fafb; border: 1px solid #e5e7eb; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px;">
+          <div style="font-weight: bold; color: #1e40af; margin-bottom: 6px;">${displayLabel}</div>
+          <div style="font-size: 12px; color: #6b7280; margin-bottom: 8px;">
+            <div>緯度: ${result.lat.toFixed(6)}</div>
+            <div>経度: ${result.lng.toFixed(6)}</div>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button onclick="useRouteAsStart(${result.lat}, ${result.lng}, '${result.routeNumber}')"
+              style="flex:1; padding: 6px 8px; font-size: 11px; background: #10b981; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer;">🚩 出発地</button>
+            <button onclick="useRouteAsDest(${result.lat}, ${result.lng}, '${result.routeNumber}')"
+              style="flex:1; padding: 6px 8px; font-size: 11px; background: #3b82f6; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer;">🏁 到着地</button>
+            <button onclick="focusRouteMarker(${result.lat}, ${result.lng}, '${displayLabel}', '${result.routeNumber}')"
+              style="flex:1; padding: 6px 8px; font-size: 11px; background: #f59e0b; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer;">📍 表示</button>
+          </div>
+        </div>
+      `;
+    });
+
+    document.getElementById('routeNumberResultList').innerHTML = resultHtml;
+  };
+
+  window.useRouteAsStart = function(lat, lng, routeNum) {
+    switchTab('route');
+    const label = formatRouteLabel(routeNum);
+    setStartMarker(L.latLng(lat, lng), label);
+    document.getElementById('startDest').value = label;
+    tryDrawRoute();
+  };
+
+  window.useRouteAsDest = function(lat, lng, routeNum) {
+    switchTab('route');
+    const label = formatRouteLabel(routeNum);
+    setDestMarker(L.latLng(lat, lng), label);
+    document.getElementById('dest').value = label;
+    tryDrawRoute();
+  };
+
+  window.focusRouteMarker = function(lat, lng, displayLabel, routeNum) {
+    // 既存の「表示」マーカーを削除
+    if (activeRouteNumberMarker) {
+      map.removeLayer(activeRouteNumberMarker);
+      activeRouteNumberMarker = null;
+    }
+    // 新しいマーカーを追加
+    activeRouteNumberMarker = L.circleMarker([lat, lng], {
+      bubblingMouseEvents: false,
+      radius: 10,
+      fillColor: '#f59e0b',
+      color: '#ffffff',
+      weight: 2,
+      opacity: 1,
+      fillOpacity: 0.9
+    }).addTo(map);
+    activeRouteNumberMarker.bindPopup(`
+      <div style="text-align: center;">
+        <div style="font-weight: bold; color: #1e40af; margin-bottom: 8px;">${displayLabel}</div>
+        <div style="font-size: 12px; color: #6b7280; margin-bottom: 8px;">
+          <div>緯度: ${lat.toFixed(6)}</div>
+          <div>経度: ${lng.toFixed(6)}</div>
+        </div>
+        <div class="popup-buttons">
+          <a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${lat},${lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a>
+          <button onclick="useRouteAsStart(${lat}, ${lng}, '${routeNum}')"
+            style="padding: 6px 8px; font-size: 11px; background: #10b981; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer;">🚩 出発地に設定</button>
+          <button onclick="useRouteAsDest(${lat}, ${lng}, '${routeNum}')"
+            style="padding: 6px 8px; font-size: 11px; background: #3b82f6; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer;">🏁 到着地に設定</button>
+        </div>
+      </div>
+    `).openPopup();
+    routeNumberMarkers.push(activeRouteNumberMarker);
+    map.flyTo([lat, lng], 16);
+  };
+
+  // 検索ボックスの×ボタン制御
+  window.toggleRouteClearBtn = function() {
+    const input = document.getElementById('routeNumberInput');
+    const btn = document.getElementById('routeNumberClearBtn');
+    btn.style.display = input.value.length > 0 ? 'block' : 'none';
+  };
+
+  window.clearRouteNumberInput = function() {
+    const input = document.getElementById('routeNumberInput');
+    input.value = '';
+    document.getElementById('routeNumberClearBtn').style.display = 'none';
+    // 表示中のマーカーをすべて削除
+    routeNumberMarkers.forEach(m => map.removeLayer(m));
+    routeNumberMarkers = [];
+    activeRouteNumberMarker = null;
+    document.getElementById('routeNumberResultList').innerHTML =
+      '<div style="font-size:12px; color:#9ca3af; text-align: center;">路線番号を入力して検索</div>';
+    input.focus();
+  };
+
+  // Enterキーで検索実行
+  document.addEventListener('keypress', function(e) {
+    if (e.key === 'Enter' && window.currentMode === 'route-number') {
+      const input = document.getElementById('routeNumberInput');
+      if (document.activeElement === input) {
+        searchRouteNumber();
+      }
+    }
+  });
+
+  // 検索時も既存の「表示」マーカーをリセット
+  const _origSearchRouteNumber = window.searchRouteNumber;
+  window.searchRouteNumber = function() {
+    if (activeRouteNumberMarker) {
+      map.removeLayer(activeRouteNumberMarker);
+      activeRouteNumberMarker = null;
+    }
+    routeNumberMarkers.forEach(m => map.removeLayer(m));
+    routeNumberMarkers = [];
+    _origSearchRouteNumber();
+  };
+
+  window.clearRoute = function() {
+    // 複数ルートラインをすべて削除
+    routeLines.forEach(l => map.removeLayer(l));
+    routeLines = [];
+    if (routeLine) map.removeLayer(routeLine);
+    if (destMarker) map.removeLayer(destMarker);
+    if (startMarker) map.removeLayer(startMarker);
+    routeLine = destMarker = startMarker = null;
+    allRoutes = []; activeRouteIdx = 0;
+    document.getElementById('routeInfo').style.display = 'none';
+    document.getElementById('routeAltBtns').innerHTML = '';
+    document.getElementById('naviBar').style.display = 'none';
+    if (naviInterval) { clearInterval(naviInterval); naviInterval = null; }
+    document.getElementById('startDest').value = document.getElementById('dest').value = '';
+    pickTarget = null;
+    document.getElementById('startDest').classList.remove('picking');
+    document.getElementById('dest').classList.remove('picking');
+    document.getElementById('pickHint').style.display = 'none';
+    if (userMarker) map.setView(userMarker.getLatLng(), 15);
+  };
+}
+
+</script>
+<script src="./staff-config.js"></script>
+<script src="./staff.js"></script>
+</body>
+</html>

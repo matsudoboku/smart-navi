@@ -309,29 +309,16 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 .shortcut-area .shortcut-btn {background:#e9f2ff; color:#144ca1; box-shadow:none;}
 .mode-toggle-btn.active {background:var(--blue); color:white; border-color:var(--blue);}
 #settings .slider-box {min-width:0;}
-#site,#sites {width:min(360px,84vw); max-height:80dvh; border:0; padding:18px; border-radius:18px; color:var(--ink);}
-#site::backdrop,#sites::backdrop {background:#10264075;}
-#site fieldset {padding:0; margin:0; border:none;}
-#site p {font-size:13px;}
-#site :is(select,textarea,button),#sites button {box-sizing:border-box; display:block; width:100%; margin:6px 0 12px; border:1px solid var(--line); border-radius:10px; padding:10px; font-size:16px; background:#f2f6fb; color:var(--ink); min-height:44px;}
-#site button.dismiss,#sites button.dismiss {float:right; width:auto;}
-#site #saveSite {background:var(--blue);color:white;}
-#site #deleteSite,#notice {color:#ac2537;}
-#site [hidden] {display:none!important;}
-#slots img {width:100%;border-radius:10px;}
-#slots input {max-width:100%;margin:10px 0;}
-#sync:not(:empty) {position:absolute; top:62px; right:8px; background:white; padding:6px; z-index:850; font-size:12px;}
 </style>
 </head>
 
 <body>
 
 <div id="loginScreen">
-  <form class="login-box" onsubmit="event.preventDefault()">
-    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span><h3>Smart Navi</h3><label for="email">職員ログイン</label>
-    <input type="email" required id="email" autocomplete="username" placeholder="メールアドレス" aria-label="メールアドレス">
-    <input type="password" required id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
-    <button type="submit" disabled>ログイン</button>
+  <form class="login-box" onsubmit="event.preventDefault(); login()">
+    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span><h3>Smart Navi</h3><label for="pw">ログインパスワード</label>
+    <input type="password" id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
+    <button type="submit">ログイン</button>
     <div id="msg" role="alert" style="color:#ef4444; margin-top:10px; font-size:14px; font-weight:bold;"></div>
   </form>
 </div>
@@ -395,8 +382,6 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 </nav>
 <dialog id="settings" aria-labelledby="menuTitle">
   <form method="dialog"><strong id="menuTitle">その他・設定</strong><button aria-label="閉じる">✕</button></form>
-  <h4>職員共有</h4>
-  <button class="map-floating-btn" onclick="this.closest('dialog').close(); showSites()">現場一覧</button>
   <h4>現在地</h4>
     <button class="map-floating-btn share-btn" onclick="this.closest('dialog').close(); shareCurrentLocation()">📤 現在地をシェア</button>
     <button class="map-floating-btn" style="background:#f59e0b;color:white;" onclick="this.closest('dialog').close(); addCurrentLocationToFavorite()">⭐ 現在地を登録</button>
@@ -412,28 +397,7 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
   </dialog>
 
 
-<dialog id="sites"><button class="dismiss" onclick="this.closest('dialog').close()">閉じる</button>
-  <h3>共有中の現場</h3><div id="entries"></div>
-</dialog>
-<dialog id="site">
-  <form id="report">
-    <button class="dismiss" type="button" onclick="this.closest('dialog').close()">閉じる</button>
-    <h3>現場情報</h3>
-    <p id="point"></p>
-    <fieldset>
-      <label>種別<select name="kind"><option>全面通行止め</option><option>片側交互通行</option><option>道路損傷</option><option>工事現場</option><option>倒木・落石</option><option>その他</option></select></label>
-      <label>対応状況<select name="state"><option>未対応</option><option>対応中</option><option>完了</option></select></label>
-      <label>メモ<textarea name="note" maxlength="300" placeholder="路線番号・現場の状況など"></textarea></label>
-    </fieldset>
-    <p>登録した内容は職員全員に共有されます。個人情報は入力しないでください。</p>
-    <button id="saveSite">職員に共有</button>
-    <button id="deleteSite" type="button">この現場を削除</button>
-  </form>
-  <section id="photos"><h4>現場写真（最大3枚）</h4><p id="photoHelp">各枠で写真を選ぶと、確認後に圧縮して共有します。既存の写真は上書きされます。</p><div id="slots"></div></section>
-  <p id="notice" role="status"></p>
-</dialog>
 <div id="map-container">
-  <span id="sync" role="status"></span>
   <div id="map"></div>
   <button id="expandMap" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg><span>全画面</span></button>
   
@@ -543,6 +507,14 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
 }
 
+const PASSWORD_HASH = btoa("7028");
+function login(){
+  if(btoa(document.getElementById("pw").value) === PASSWORD_HASH){
+    localStorage.setItem("auth","ok"); startApp();
+  } else { document.getElementById("msg").innerText="パスワードが違います"; }
+}
+function logout(){ localStorage.removeItem("auth"); location.reload(); }
+
 function startApp(){
   document.getElementById("loginScreen").style.display = "none";
   document.querySelector(".top-header").style.display = "flex";
@@ -620,6 +592,12 @@ function initMap(){
   // ① visibilitychange: 別アプリ・別タブからの復帰
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === 'visible') {
+      // UIの表示状態を再確認・復旧
+      if (localStorage.getItem('auth') === 'ok') {
+        document.getElementById('loginScreen').style.display = 'none';
+        document.querySelector('.top-header').style.display = 'flex';
+        document.getElementById('map-container').style.display = 'block';
+      }
       forceRedraw();
     }
   });
@@ -1391,7 +1369,7 @@ function initMap(){
       tryDrawRoute();
     }
     else if (window.currentMode === 'map' || window.currentMode === 'route-number') {
-      L.popup().setLatLng(e.latlng).setContent(`<div style="text-align:center;"><b>指定地点</b><div class="popup-buttons">${window.canPost ? '<button style="background:#1359ce" onclick="openSite('+e.latlng.lat+','+e.latlng.lng+')">現場を登録</button>' : ''}<a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${e.latlng.lat},${e.latlng.lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a><button class="btn-share" onclick="shareLocation(${e.latlng.lat}, ${e.latlng.lng}, '指定地点')">📤 シェア</button><button class="btn-fav" onclick="addFavorite(${e.latlng.lat}, ${e.latlng.lng}, 'お気に入り地点')">⭐ 登録</button></div></div>`).openOn(map);
+      L.popup().setLatLng(e.latlng).setContent(`<div style="text-align:center;"><b>指定地点</b><div class="popup-buttons"><a class="btn-sv" href="https://www.google.com/maps?layer=c&cbll=${e.latlng.lat},${e.latlng.lng}" target="_blank" rel="noopener noreferrer">📸 ストリートビュー</a><button class="btn-share" onclick="shareLocation(${e.latlng.lat}, ${e.latlng.lng}, '指定地点')">📤 シェア</button><button class="btn-fav" onclick="addFavorite(${e.latlng.lat}, ${e.latlng.lng}, 'お気に入り地点')">⭐ 登録</button></div></div>`).openOn(map);
     }
   });
 
@@ -1631,8 +1609,8 @@ function initMap(){
   };
 }
 
+// 保存済みのログインでも、地図の変数を初期化してから起動する。
+if (localStorage.getItem("auth") === "ok") startApp();
 </script>
-<script src="./staff-config.js"></script>
-<script src="./staff.js"></script>
 </body>
 </html>
