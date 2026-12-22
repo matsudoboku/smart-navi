@@ -467,7 +467,13 @@
       const entry=document.createElement('article');
       entry.innerHTML=`
         <div class="folio"><b>SMART NAVI　 /　 現場記録</b><span></span></div>
-        <h2>現場報告書</h2>
+        <div class="report-title">
+          <h2>現場報告書</h2>
+          <table aria-label="決裁欄">
+            <thead><tr><th>町長</th><th>副町長</th><th>課長</th><th>係長</th><th>係員</th><th>報告者</th></tr></thead>
+            <tbody><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
+          </table>
+        </div>
         <div class="overview">
           <section><h3>01　現場概要</h3><dl></dl></section>
           <section><h3>02　位置図</h3><figure></figure></section>
