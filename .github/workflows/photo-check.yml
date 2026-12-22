@@ -1,0 +1,35 @@
+name: 写真サービス定期点検
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 23 1,6,11,16,21,26,31 * *'
+permissions:
+  id-token: write
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 写真サービスと保存容量の確認
+        shell: bash
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS --max-time 20 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=smart-navi-photo-usage" | jq -er .value)
+          echo "::add-mask::$token"
+          base=https://rdaamlqwumilxfpbsdte.supabase.co/functions/v1
+          status=$(curl -sS --max-time 20 --retry 2 -X OPTIONS -H 'Origin: https://matsudoboku.github.io' -o /dev/null -w '%{http_code}' "$base/swift-action")
+          if [[ "$status" != 204 ]]; then
+            echo "::error::写真用関数の応答異常 HTTP $status"
+            exit 1
+          fi
+          data=$(curl -fsS --max-time 25 --retry 2 -H "Authorization: Bearer $token" "$base/photo-usage") || {
+            echo "::error::photo-usage の設定、非公開バケット、集計処理を確認してください"
+            exit 1
+          }
+          jq -e '(.bytes | numbers >= 0) and (.files | numbers >= 0)' <<<"$data" >/dev/null
+          if jq -e '.bytes >= 800000000' <<<"$data" >/dev/null; then
+            echo "::error::現場写真が目安の1GBの80%以上です。容量を確認してください"
+            exit 1
+          fi
+          echo "写真サービス応答正常、現場写真は800MB未満"
