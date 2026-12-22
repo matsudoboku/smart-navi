@@ -344,6 +344,44 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 .login-box [hidden],#manage[hidden] {display:none!important;}
 #appEmail {display:block;margin-top:10px;font-size:13px;}
 #msg {line-height:1.6;}
+.site-pin {border-radius:50%;color:white;text-align:center;line-height:32px;font-size:15px;font-weight:bold;border:2px solid white;box-shadow:0 2px 6px #142e5070;box-sizing:border-box;}
+.site-pin span {position:absolute;top:-7px;right:-7px;background:white;border-radius:50%;font-size:13px;line-height:18px;width:18px;box-shadow:0 1px 4px #0003;}
+#legendPanel {max-height:max(64px,calc(100% - 208px));}
+#siteList {background:#142e50;color:white;}
+#filters {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0;}
+#filters > * {min-width:0;min-height:42px;border-radius:9px;border:1px solid #cedae8;background:white;color:#142e50;font-size:14px;margin:0;padding:6px;box-sizing:border-box;}
+#filters label {display:flex;align-items:center;}
+#filters #keyword {grid-column:1/-1;font-size:16px;}
+#filters button:last-child,#sites #choose {background:var(--blue);color:white;}
+#sites [hidden] {display:none!important;}
+#storage {background:#eef5ff;padding:12px;border-radius:12px;font-size:14px;}
+#quota {width:100%;accent-color:var(--blue);}
+#sites #erase {background:#b91c1c;color:white;}
+#batchActions {position:sticky;top:-18px;background:white;padding:4px 0;z-index:1;}
+#batchActions button {margin:3px 0;font-size:14px;}
+#entries button {text-align:left;white-space:pre-line;overflow-wrap:anywhere;font-size:14px;line-height:1.7;}
+#entries button[aria-pressed=true] {background:#dbeafe;outline:2px solid var(--blue);}
+#entries button:disabled {opacity:.6;}
+#slots img {cursor:zoom-in;}
+#zoomPhoto {background:#101827;color:white;padding:8px;border:none;width:94vw;}
+#zoomPhoto img {width:100%;max-height:78dvh;object-fit:contain;}
+#zoomPhoto button {padding:12px;}
+#site fieldset input {display:block;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px;font-size:16px;min-height:44px;margin:6px 0 12px;}
+#dateLine {grid-column:1/-1;gap:12px;}
+#dateLine input {font-size:16px;border:0;min-width:0;}
+#sheet {position:fixed;inset:0;overflow:auto;background:white;z-index:6000;padding:14px;}
+#sheet header {position:sticky;top:0;background:white;display:flex;justify-content:space-between;}
+#sheet button {border:0;background:var(--blue);color:white;border-radius:10px;padding:14px;}
+#pages article {border:1px solid #a4b2c6;padding:10px;margin:10px 0;break-inside:avoid;}
+#pages {overflow-wrap:anywhere;}
+#pages p {white-space:pre-wrap;}
+#pages img {width:32%;height:clamp(90px,21vw,210px);object-fit:contain;}
+@media print {
+  body.printing {display:block;height:auto;overflow:visible;}
+  body.printing > :not(#sheet),#sheet header {display:none!important;}
+  #sheet {position:static;padding:0;overflow:visible;font-size:10pt;}
+  #pages img {height:48mm;}
+}
 </style>
 </head>
 
@@ -453,14 +491,41 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 
 
 <dialog id="sites"><button class="dismiss" onclick="this.closest('dialog').close()">閉じる</button>
-  <h3>共有中の現場</h3><div id="entries"></div>
+  <h3>現場一覧・整理</h3>
+  <details id="storage"><summary>写真容量・枚数</summary>
+    <p id="usage">集計すると登録現場の写真を読み込みます。</p>
+    <progress id="quota" hidden max="1000000000"></progress>
+    <small>全現場の写真を対象に、無料枠1GBで計算した目安です。他の保存データは含みません。</small>
+    <button id="calculate">写真を集計</button>
+  </details>
+  <form id="filters">
+    <input type="search" id="keyword" placeholder="災害名・メモ・路線番号を検索" aria-label="メモ検索">
+    <label id="dateLine">発生日 <input type="date" id="dateFilter"></label>
+    <select id="typeFilter" aria-label="種別"><option value="">全種別</option></select>
+    <select id="stateFilter" aria-label="対応状況"><option value="">全状況</option></select>
+    <label><input type="checkbox" id="mine"> 自分の現場</label>
+    <select id="order" aria-label="表示順"><option>更新が新しい順</option><option>更新が古い順</option></select>
+    <button type="reset">条件を解除</button><button type="button" onclick="this.closest('dialog').close()">地図で見る</button>
+  </form>
+  <small>右上の印　！未対応　… 対応中　✓ 完了</small>
+  <p id="count"></p><button id="printList">写真付き一覧を印刷・PDF保存</button>
+  <div id="batchActions" hidden>
+    <button id="choose">複数選択</button><button id="allVisible" hidden>表示分を全選択</button>
+    <button id="erase" hidden>選択した現場を削除</button>
+  </div>
+  <p id="batchResult" role="status"></p><div id="entries"></div>
+
 </dialog>
+<section hidden id="sheet"><header><button id="returnList">一覧に戻る</button><button onclick="window.print()">印刷・PDF保存</button></header><div id="pages"></div></section>
+<dialog id="zoomPhoto"><form method="dialog"><button>閉じる</button></form><img alt="現場写真の拡大表示"></dialog>
 <dialog id="site">
   <form id="report">
     <button class="dismiss" type="button" onclick="this.closest('dialog').close()">閉じる</button>
     <h3>現場情報</h3>
     <p id="point"></p>
     <fieldset>
+      <label>発生日（任意）<input id="day" type="date"></label>
+      <label>災害名・案件名（任意）<input id="incident" maxlength="48" placeholder="例：台風第10号"></label>
       <label>種別<select name="kind"><option>全面通行止め</option><option>片側交互通行</option><option>道路損傷</option><option>工事現場</option><option>倒木・落石</option><option>その他</option></select></label>
       <label>対応状況<select name="state"><option>未対応</option><option>対応中</option><option>完了</option></select></label>
       <label>メモ<textarea name="note" maxlength="300" placeholder="路線番号・現場の状況など"></textarea></label>
@@ -491,6 +556,7 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 
   <!-- 🌟 左下の操作ボタン群 -->
   <div class="bottom-left-controls">
+    <button id="siteList" class="map-floating-btn" onclick="showSites()">現場一覧</button>
     <button id="headingBtn" class="map-floating-btn heading-btn" onclick="toggleHeadingMode()">🧭 追従: オフ</button>
   </div>
 
@@ -1670,6 +1736,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js?v=photo1"></script>
-<script src="./staff.js?v=camera1"></script>
+<script src="./staff.js?v=organize1"></script>
 </body>
 </html>

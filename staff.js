@@ -244,35 +244,190 @@
     }, deny);
   });
 
+  const kinds = {
+    '全面通行止め':['止','#b42336'], '片側交互通行':['片','#b65300'],
+    '道路損傷':['損','#8c6200'], '工事現場':['工','#1455bd'],
+    '倒木・落石':['木','#6b38ae'], 'その他':['他','#426170']
+  };
+  const states = {'未対応':['!','#b42336'],'対応中':['…','#975500'],'完了':['✓','#08754b']};
+  for (const [key,[symbol]] of Object.entries(kinds)) el('typeFilter').add(new Option(symbol+' '+key,key));
+  for (const key of Object.keys(states)) el('stateFilter').add(new Option(key,key));
+  // Keep the existing Firestore schema. A reserved first line carries event metadata.
+  function unpack(data) {
+    const match = /^【発生:(\d{4}-\d\d-\d\d|)｜災害:([^\n]*)】\n/.exec(data.note);
+    return {...data,day:match?.[1] || '',event:match?.[2] || '',note:data.note.slice(match?.[0].length || 0)};
+  }
+  function packedNote() {
+    const day = el('day').value, event = el('incident').value.trim();
+    return (day || event ? '【発生:'+day+'｜災害:'+event+'】\n' : '') + report.elements.note.value;
+  }
+  let visible = [], choosing = false, busy = false;
+  const checked = new Set();
+  const editable = d => role==='admin' || (role==='editor' && d.owner===user.uid);
+  const normalize = s => s.normalize('NFKC').toLowerCase().trim();
   function render(snapshot) {
     el('sync').textContent = snapshot.metadata.fromCache ? '同期を確認中' : '';
-    markers.clearLayers();
     records.clear();
+    for (const item of snapshot.docs) records.set(item.id,unpack(item.data()));
+    draw();
+  }
+  function draw() {
     const list = el('entries');
+    const term = normalize(el('keyword').value);
+    const kind = el('typeFilter').value, state = el('stateFilter').value;
+    const day = el('dateFilter').value, mine = el('mine').checked;
+    visible = [...records].filter(([,d]) => (!kind || kind===d.kind) && (!state || state===d.state)
+      && (!mine || d.owner===user.uid) && (!day || d.day===day)
+      && normalize(d.event+' '+d.note+' '+d.kind).includes(term))
+      .sort((a,b)=>((b[1].updated?.seconds||0)-(a[1].updated?.seconds||0))*(el('order').selectedIndex ? -1:1));
+    const shown = new Set(visible.map(([id])=>id));
+    for (const id of checked) if (!shown.has(id)) checked.delete(id);
+    el('siteList').textContent = (term||kind||state||day||mine ? '絞込中 ' : '現場一覧 ') + visible.length+'件';
+    el('count').textContent = visible.length+'件表示 / 全'+records.size+'件';
+    el('batchActions').hidden = !window.canPost;
+    el('choose').textContent = choosing ? '選択を終了' : '複数選択';
+    el('erase').hidden = el('allVisible').hidden = !choosing;
+    el('erase').textContent = '選択した現場を削除（'+checked.size+'件）';
+    el('erase').disabled = !checked.size || busy;
+    el('printList').disabled = !visible.length || busy;
     list.replaceChildren();
-    const sorted = snapshot.docs.slice().sort((a,b) =>
-      (b.data().updated?.seconds || 0) - (a.data().updated?.seconds || 0));
-    for (const item of sorted) {
-      const data = item.data();
-      records.set(item.id,data);
-      const point = [data.lat,data.lng];
-      const color = data.state === '完了' ? '#18834b' : data.state === '対応中' ? '#b96000' : '#c72640';
-      L.circleMarker(point,{radius:11,color:'white',weight:3,fillOpacity:1,fillColor:color,
-        bubblingMouseEvents:false}).addTo(markers).on('click',() => openSite(...point,item.id));
+    markers.clearLayers();
+    for (const [id,d] of visible) {
+      const point = [d.lat,d.lng];
+      const [symbol,color] = kinds[d.kind], [badge,ink] = states[d.state];
+      const title = d.kind+' ・ '+d.state;
+      const icon = L.divIcon({className:'site-pin',iconSize:[36,36],html:
+        '<div style="background:'+color+';border-radius:50%">'+symbol+'<span style="color:'+ink+'">'+badge+'</span></div>'});
+      L.marker(point,{icon,title,alt:title}).addTo(markers).on('click',()=>openSite(...point,id));
       const row = document.createElement('button');
-      row.textContent = data.kind + ' ・ ' + data.state + ' ' + data.note.slice(0,32);
-      row.style.borderLeft = '5px solid ' + color;
+      const updated = d.updated?.toDate().toLocaleDateString('ja-JP') || '';
+      row.textContent = (choosing ? checked.has(id)?'☑ ':'☐ ':'') + title+'\n'+
+        [d.day,d.event,d.note.slice(0,64)].filter(Boolean).join(' ')+'\n更新 '+updated;
+      row.style.borderLeft = '6px solid '+color;
+      if (choosing) {
+        row.disabled = !editable(d);
+        row.setAttribute('aria-pressed',String(checked.has(id)));
+      }
       row.onclick = () => {
+        if (choosing) {
+          if (checked.has(id)) checked.delete(id); else checked.add(id);
+          draw();
+          return;
+        }
         el('sites').close();
         switchTab('map');
         map.setView(point,16);
-        openSite(...point,item.id);
+        openSite(...point,id);
       };
       list.append(row);
     }
-    if (!sorted.length) list.textContent = '共有中の現場はありません。';
+    if (!visible.length) list.textContent = records.size ? '条件に合う現場がありません。':'共有中の現場はありません。';
   }
-  window.showSites = () => el('sites').showModal();
+  const filters = el('filters');
+  filters.onsubmit = e=>e.preventDefault();
+  filters.oninput = filters.onreset = () => { checked.clear(); setTimeout(draw,0); };
+  el('choose').onclick = () => { choosing=!choosing; checked.clear(); draw(); };
+  el('allVisible').onclick = () => {
+    for (const [id,d] of visible) if (editable(d)) checked.add(id);
+    draw();
+  };
+  el('sites').onclose = () => { choosing=false; checked.clear(); draw(); };
+  async function eraseSite(id) {
+    if (photosEnabled) for (let i=0;i<3;i++) await photo(id,i,'DELETE');
+    await deleteDoc(doc(sites,id));
+  }
+  async function task(fn) {
+    if (busy) return;
+    busy=true;
+    el('sites').inert=true;
+    el('sites').oncancel=e=>e.preventDefault();
+    try { await fn(); }
+    catch { el('batchResult').textContent='処理を完了できませんでした。通信を確認してください。'; }
+    finally { busy=false; el('sites').inert=false; el('sites').oncancel=null; draw(); }
+  }
+  el('erase').onclick = () => {
+    const ids = visible.filter(([id,d])=>checked.has(id)&&editable(d)).map(([id])=>id);
+    if (!navigator.onLine) return alert('通信復旧後に削除してください。');
+    if (!ids.length || !confirm(ids.length+'件の現場と付属写真を完全に削除します。元に戻せません。続けますか？')) return;
+    if (ids.length>1 && prompt('確認のため削除件数を数字で入力してください')!==String(ids.length)) return;
+    task(async()=>{
+      let done=0;
+      for (const id of ids) {
+        el('batchResult').textContent='削除中 '+done+' / '+ids.length;
+        try { await eraseSite(id); done++; }
+        catch { break; }
+      }
+      el('batchResult').textContent=done+'件削除済み。'+(done<ids.length?'中断しました。写真のみ削除された可能性があります。':'');
+    });
+  };
+  window.showSites = () => { draw(); el('sites').showModal(); };
+  async function readPhotos(id) {
+    return Promise.allSettled([0,1,2].map(i=>photo(id,i,'GET')));
+  }
+  el('calculate').onclick = () => {
+    const ids = [...records.keys()];
+    if (!confirm('全'+ids.length+'件の写真を読み込みます。画像データは最大約'+Math.ceil(ids.length*0.93)+'MB。Wi-Fi環境を推奨します。')) return;
+    task(async()=>{
+      let bytes=0,count=0,errors=0,done=0;
+      el('quota').hidden=true;
+      for (const id of ids) {
+        el('usage').textContent='集計中 '+(++done)+' / '+ids.length;
+        for (const result of await readPhotos(id)) {
+          if (result.status==='rejected') errors++;
+          else if (result.value) {bytes+=result.value.size;count++;}
+        }
+        if (errors>=3) break;
+      }
+      el('quota').hidden=!!errors;
+      el('quota').value=bytes;
+      el('usage').textContent=errors?'取得できない枠があり、残量を計算できません。':
+        count+'枚 ・ 使用 '+(bytes/1e6).toFixed(2)+' MB ・ 残り約 '+(Math.max(0,1e9-bytes)/1e6).toFixed(2)+' MB（'+new Date().toLocaleString('ja-JP')+' 時点）';
+    });
+  };
+  const sheet=el('sheet');
+  function clearSheet() {
+    sheet.querySelectorAll('img').forEach(image=>URL.revokeObjectURL(image.src));
+    el('pages').replaceChildren();
+    sheet.hidden=true;
+    document.body.classList.remove('printing');
+  }
+  el('returnList').onclick=()=>{clearSheet();showSites();};
+  el('printList').onclick=()=>{
+    const rows=visible.slice();
+    if (!confirm('絞り込み結果の全'+rows.length+'件を写真付きで出力します。削除用の選択は反映しません。画像データは最大約'+Math.ceil(rows.length*0.93)+'MBの通信が発生します。')) return;
+    task(async()=>{
+      clearSheet();
+      const pages=el('pages');
+      let failures=0;
+      const titles=new Set(rows.map(([,d])=>d.event));
+      const title=document.createElement('h2');
+      title.textContent=(titles.size===1?rows[0][1].event:'')+' 現場記録一覧（'+rows.length+'件）';
+      pages.append(title);
+      for (const [id,d] of rows) {
+        el('batchResult').textContent='帳票作成中 '+pages.childElementCount+' / '+rows.length;
+        const entry=document.createElement('article');
+        entry.innerHTML='<h3></h3><p></p><div></div>';
+        entry.firstChild.textContent=pages.childElementCount+'. '+[d.day,d.event,d.kind,d.state].filter(Boolean).join('　');
+        entry.children[1].textContent='緯度 '+d.lat.toFixed(6)+'　経度 '+d.lng.toFixed(6)+'\n'+d.note;
+        for (const result of await readPhotos(id)) {
+          if (result.status==='rejected') { failures++; entry.lastChild.append('写真取得失敗 '); }
+          else if (result.value) {
+            const img=new Image();
+            img.src=URL.createObjectURL(result.value);
+            entry.lastChild.append(img);
+            try { await img.decode(); } catch { failures++; img.alt='画像表示失敗'; }
+          }
+        }
+        pages.append(entry);
+      }
+      el('batchResult').textContent='';
+      if (failures) title.append(' ※写真の取得・表示失敗 '+failures+'枠');
+      el('sites').close();
+      sheet.hidden=false;
+      sheet.scrollTop=0;
+      document.body.classList.add('printing');
+    });
+  };
   window.openSite = (lat,lng,id = null) => {
     const data = records.get(id);
     if (id && !data) return;
@@ -281,7 +436,7 @@
     position = {lat,lng};
     const editable = window.canPost && (!data || data.owner === user.uid || role === 'admin');
     report.reset();
-    if (data) for (const key of ['kind','state','note']) report.elements[key].value = data[key];
+    if (data) for (const key of ['kind','state','note','day','incident']) report.elements[key].value = data[key==='incident'?'event':key];
     report.querySelector('fieldset').disabled = !editable;
     el('saveSite').hidden = !editable;
     el('saveSite').textContent = id ? '変更を共有' : '職員に共有';
@@ -320,7 +475,9 @@
     if (pending.length && !confirm('選択した写真を職員全員に共有します。該当の枠にある写真は上書きされます。よろしいですか？')) return;
     const id = selected;
     const ref = id ? doc(sites,id) : doc(sites);
-    const fields = {...Object.fromEntries(new FormData(report)),updated:serverTimestamp()};
+    const note = packedNote();
+    if (note.length>300) return notice.textContent='発生日・災害名を含めた保存上限を'+(note.length-300)+'文字超えています。メモを短くしてください。';
+    const fields = {...Object.fromEntries(new FormData(report)),note,updated:serverTimestamp()};
     lock(true);
     notice.textContent = '現場情報を保存中…';
     try {
@@ -350,8 +507,7 @@
     if (!id || !confirm('共有した写真と現場を削除しますか？')) return;
     lock(true);
     try {
-      if (photosEnabled) for (let i=0;i<3;i++) await photo(id,i,'DELETE');
-      await deleteDoc(doc(sites,id));
+      await eraseSite(id);
       if (selected === id) dialog.close();
     } catch { el('notice').textContent = '削除が完了していません。通信復旧後に再試行してください。'; }
     finally { lock(false); }
@@ -395,6 +551,11 @@
       <button>再読み込み</button><button hidden>写真を削除</button>`;
     const [,status,img,actions,load,remove] = box.children;
     const [shoot,browse,camera,library] = actions.children;
+    img.onclick=()=>{
+      const zoom=el('zoomPhoto');
+      zoom.querySelector('img').src=img.src;
+      zoom.showModal();
+    };
     actions.hidden = !editable;
     shoot.onclick = () => camera.click();
     browse.onclick = () => library.click();
