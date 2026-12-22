@@ -391,17 +391,46 @@
     sheet.hidden=true;
     document.body.classList.remove('printing');
   }
-  el('returnList').onclick=()=>{clearSheet();showSites();};
+  let reportId;
+  const draft = () => JSON.stringify(['kind','state','day','incident','note'].map(k=>report.elements[k].value));
+  let savedDraft;
+  el('returnList').onclick=()=>{
+    clearSheet();
+    const data=records.get(reportId);
+    if (data) openSite(data.lat,data.lng,reportId);
+    else showSites();
+  };
+  el('printOne').onclick=async()=>{
+    const id=selected, data=records.get(id);
+    if (!data) return alert('現場を読み直してください。');
+    if (draft()!==savedDraft || slots.some(s=>s.pending()))
+      return alert('未保存の変更があります。「変更を共有」で保存してから報告書を作成してください。');
+    dialog.inert=true;
+    dialog.oncancel=e=>e.preventDefault();
+    el('printOne').textContent='写真を読み込み中…';
+    try { await buildReport([[id,data]],id); }
+    catch { clearSheet(); alert('報告書を作成できませんでした。通信を確認してください。'); }
+    finally {
+      dialog.inert=false;
+      dialog.oncancel=event=>{if (!canClose()) event.preventDefault();};
+      el('printOne').textContent='この現場の報告書を作成';
+    }
+  };
   el('printList').onclick=()=>{
     const rows=visible.slice();
     if (!confirm('絞り込み結果の全'+rows.length+'件を写真付きで出力します。削除用の選択は反映しません。画像データは最大約'+Math.ceil(rows.length*0.93)+'MBの通信が発生します。')) return;
-    task(async()=>{
+    task(()=>buildReport(rows));
+  };
+  async function buildReport(rows,idToPrint=null) {
       clearSheet();
+      reportId=idToPrint;
+      el('returnList').textContent=reportId?'現場に戻る':'一覧に戻る';
+      el('pages').classList.toggle('single',!!reportId);
       const pages=el('pages');
       let failures=0;
       const titles=new Set(rows.map(([,d])=>d.event));
       const title=document.createElement('h2');
-      title.textContent=(titles.size===1?rows[0][1].event:'')+' 現場記録一覧（'+rows.length+'件）';
+      title.textContent=reportId?'現場報告書':(titles.size===1?rows[0][1].event:'')+' 現場記録一覧（'+rows.length+'件）';
       pages.append(title);
       for (const [id,d] of rows) {
         el('batchResult').textContent='帳票作成中 '+pages.childElementCount+' / '+rows.length;
@@ -409,6 +438,11 @@
         entry.innerHTML='<h3></h3><p></p><div></div>';
         entry.firstChild.textContent=pages.childElementCount+'. '+[d.day,d.event,d.kind,d.state].filter(Boolean).join('　');
         entry.children[1].textContent='緯度 '+d.lat.toFixed(6)+'　経度 '+d.lng.toFixed(6)+'\n'+d.note;
+        if (reportId) {
+          entry.firstChild.textContent=d.kind+'　'+d.state;
+          entry.children[1].textContent=['発生日　'+d.day,'災害名・案件名　'+d.event,
+            '緯度　'+d.lat.toFixed(6)+'　経度　'+d.lng.toFixed(6),'メモ　'+d.note].join('\n');
+        }
         for (const result of await readPhotos(id)) {
           if (result.status==='rejected') { failures++; entry.lastChild.append('写真取得失敗 '); }
           else if (result.value) {
@@ -422,12 +456,11 @@
       }
       el('batchResult').textContent='';
       if (failures) title.append(' ※写真の取得・表示失敗 '+failures+'枠');
-      el('sites').close();
+      (reportId ? dialog : el('sites')).close();
       sheet.hidden=false;
       sheet.scrollTop=0;
       document.body.classList.add('printing');
-    });
-  };
+  }
   window.openSite = (lat,lng,id = null) => {
     const data = records.get(id);
     if (id && !data) return;
@@ -449,6 +482,8 @@
     slots = photosEnabled ? [0,1,2].map(i => makeSlot(i,editable)) : [];
     if (!photosEnabled) el('slots').textContent = '写真共有は未設定です。';
     dialog.scrollTop = 0;
+    savedDraft=draft();
+    el('printOne').hidden=!id;
     dialog.showModal();
   };
   let slots = [];
@@ -484,6 +519,8 @@
       if (id) await updateDoc(ref,fields);
       else await setDoc(ref,{...fields,...position,owner:user.uid});
       selected = ref.id;
+      savedDraft=draft();
+      el('printOne').hidden=false;
       el('deleteSite').hidden = false;
       el('saveSite').textContent = '変更を共有';
       if (!pending.length) {

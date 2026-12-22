@@ -376,7 +376,14 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 #pages {overflow-wrap:anywhere;}
 #pages p {white-space:pre-wrap;}
 #pages img {width:32%;height:clamp(90px,21vw,210px);object-fit:contain;}
+#site #printOne {background:#e5f0ff;color:#154da9;font-weight:bold;}
+#pages.single h2 {border-bottom:3px solid #164886;padding-bottom:12px;}
+#pages.single article {border:none;padding:0;}
+#pages.single p {line-height:1.8;}
+#pages.single img {width:100%;height:auto;max-height:34vh;display:block;margin:8px auto;}
 @media print {
+  #pages.single img {height:52mm;max-height:none;}
+  #pages.single article {break-inside:auto;}
   body.printing {display:block;height:auto;overflow:visible;}
   body.printing > :not(#sheet),#sheet header {display:none!important;}
   #sheet {position:static;padding:0;overflow:visible;font-size:10pt;}
@@ -523,6 +530,7 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
     <button class="dismiss" type="button" onclick="this.closest('dialog').close()">閉じる</button>
     <h3>現場情報</h3>
     <p id="point"></p>
+    <button type="button" id="printOne">この現場の報告書を作成</button>
     <fieldset>
       <label>発生日（任意）<input id="day" type="date"></label>
       <label>災害名・案件名（任意）<input id="incident" maxlength="48" placeholder="例：台風第10号"></label>
@@ -1736,6 +1744,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js?v=photo1"></script>
-<script src="./staff.js?v=organize1"></script>
+<script src="./staff.js?v=report1"></script>
 </body>
 </html>
