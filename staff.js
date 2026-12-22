@@ -245,7 +245,7 @@
   });
 
   const kinds = {
-    '全面通行止め':['止','#b42336'], '片側交互通行':['片','#b65300'],
+    '舗装陥没':['陥','#b42336'], '舗装破損':['破','#b65300'],
     '道路損傷':['損','#8c6200'], '工事現場':['工','#1455bd'],
     '倒木・落石':['木','#6b38ae'], 'その他':['他','#426170']
   };
@@ -255,11 +255,41 @@
   // Keep the existing Firestore schema. A reserved first line carries event metadata.
   function unpack(data) {
     const match = /^【発生:(\d{4}-\d\d-\d\d|)｜災害:([^\n]*)】\n/.exec(data.note);
-    return {...data,day:match?.[1] || '',event:match?.[2] || '',note:data.note.slice(match?.[0].length || 0)};
+    let note=data.note.slice(match?.[0].length || 0);
+    const legacy=['全面通行止め','片側交互通行'].includes(data.kind);
+    let kind=legacy?'その他':data.kind, restriction=legacy?data.kind:'未設定', custom='';
+    // Preserve the existing Firestore enum and parse only known metadata.
+    const extra=/^【分類:(.*)】\n/.exec(note);
+    if (extra) {
+      try {
+        const [type,limit,text]=JSON.parse(extra[1]);
+        if (Object.hasOwn(kinds,type) && limits.includes(limit) && typeof text==='string') {
+          kind=type; restriction=limit; custom=text;
+          note=note.slice(extra[0].length);
+        }
+      } catch { /* Ordinary memo */ }
+    }
+    return {...data,kind,restriction,custom,day:match?.[1] || '',event:match?.[2] || '',note};
   }
+  const limits=['未設定','規制なし','全面通行止め','片側通行止め','片側交互通行'];
+  for (const value of limits) {
+    el('restriction').add(new Option(value,value));
+    el('limitFilter').add(new Option(value,value));
+  }
+  function customField() {
+    const other=report.elements.kind.value==='その他';
+    el('customLabel').hidden=!other;
+    el('custom').disabled=!other;
+    el('custom').required=other && !selected;
+  }
+  report.elements.kind.onchange=customField;
   function packedNote() {
-    const day = el('day').value, event = el('incident').value.trim();
-    return (day || event ? '【発生:'+day+'｜災害:'+event+'】\n' : '') + report.elements.note.value;
+    const day=el('day').value,event=el('incident').value.trim();
+    const kind=report.elements.kind.value,limit=el('restriction').value;
+    const text=kind==='その他'?el('custom').value.trim():'';
+    const meta=limit!=='未設定'||text||kind.startsWith('舗装') ?
+      '【分類:'+JSON.stringify([kind,limit,text])+'】\n' : '';
+    return (day || event ? '【発生:'+day+'｜災害:'+event+'】\n' : '') + meta + report.elements.note.value;
   }
   let visible = [], choosing = false, busy = false;
   const checked = new Set();
@@ -274,15 +304,16 @@
   function draw() {
     const list = el('entries');
     const term = normalize(el('keyword').value);
+    const limit=el('limitFilter').value;
     const kind = el('typeFilter').value, state = el('stateFilter').value;
     const day = el('dateFilter').value, mine = el('mine').checked;
-    visible = [...records].filter(([,d]) => (!kind || kind===d.kind) && (!state || state===d.state)
+    visible = [...records].filter(([,d]) => (!limit || limit===d.restriction) && (!kind || kind===d.kind) && (!state || state===d.state)
       && (!mine || d.owner===user.uid) && (!day || d.day===day)
-      && normalize(d.event+' '+d.note+' '+d.kind).includes(term))
+      && normalize(d.event+' '+d.note+' '+d.kind+' '+d.custom+' '+d.restriction).includes(term))
       .sort((a,b)=>((b[1].updated?.seconds||0)-(a[1].updated?.seconds||0))*(el('order').selectedIndex ? -1:1));
     const shown = new Set(visible.map(([id])=>id));
     for (const id of checked) if (!shown.has(id)) checked.delete(id);
-    el('siteList').textContent = (term||kind||state||day||mine ? '絞込中 ' : '現場一覧 ') + visible.length+'件';
+    el('siteList').textContent = (term||limit||kind||state||day||mine ? '絞込中 ' : '現場一覧 ') + visible.length+'件';
     el('count').textContent = visible.length+'件表示 / 全'+records.size+'件';
     el('batchActions').hidden = !window.canPost;
     el('choose').textContent = choosing ? '選択を終了' : '複数選択';
@@ -295,9 +326,11 @@
     for (const [id,d] of visible) {
       const point = [d.lat,d.lng];
       const [symbol,color] = kinds[d.kind], [badge,ink] = states[d.state];
-      const title = d.kind+' ・ '+d.state;
+      const title = [d.custom||d.kind,d.restriction==='未設定'?'':d.restriction,d.state].filter(Boolean).join(' ・ ');
+      const limitTag = ['未設定','規制なし'].includes(d.restriction) ? '' :
+        '<b class="limit-tag">'+({'全面通行止め':'全面止','片側通行止め':'片側止','片側交互通行':'片交'})[d.restriction]+'</b>';
       const icon = L.divIcon({className:'site-pin',iconSize:[36,36],html:
-        '<div style="background:'+color+';border-radius:50%">'+symbol+'<span style="color:'+ink+'">'+badge+'</span></div>'});
+        '<div style="background:'+color+';border-radius:50%">'+symbol+'<span style="color:'+ink+'">'+badge+'</span>'+limitTag+'</div>'});
       L.marker(point,{icon,title,alt:title}).addTo(markers).on('click',()=>openSite(...point,id));
       const row = document.createElement('button');
       const updated = d.updated?.toDate().toLocaleDateString('ja-JP') || '';
@@ -392,7 +425,7 @@
     document.body.classList.remove('printing');
   }
   let reportId;
-  const draft = () => JSON.stringify(['kind','state','day','incident','note'].map(k=>report.elements[k].value));
+  const draft = () => JSON.stringify(['kind','state','day','incident','note','restriction','custom'].map(k=>report.elements[k].value));
   let savedDraft;
   el('returnList').onclick=()=>{
     clearSheet();
@@ -515,7 +548,7 @@
         <h3>04　現場写真</h3><div class="gallery"></div>`;
       entry.querySelector('.folio span').textContent='出力日 '+issued+'　　'+(index+1)+' / '+rows.length;
       const facts=entry.querySelector('dl');
-      for (const [label,value] of [['発生日',d.day],['案件名',d.event],['種別',d.kind],['対応状況',d.state],['緯度',d.lat.toFixed(6)],['経度',d.lng.toFixed(6)]]) {
+      for (const [label,value] of [['発生日',d.day],['案件名',d.event],['種別',d.custom||d.kind],['通行規制',d.restriction],['対応状況',d.state],['緯度',d.lat.toFixed(6)],['経度',d.lng.toFixed(6)]]) {
         const key=document.createElement('dt'),text=document.createElement('dd');
         key.textContent=label;
         text.textContent=value || '—';
@@ -565,7 +598,8 @@
     position = {lat,lng};
     const editable = window.canPost && (!data || data.owner === user.uid || role === 'admin');
     report.reset();
-    if (data) for (const key of ['kind','state','note','day','incident']) report.elements[key].value = data[key==='incident'?'event':key];
+    if (data) for (const key of ['kind','state','note','day','incident','restriction','custom']) report.elements[key].value = data[key==='incident'?'event':key];
+    customField();
     report.querySelector('fieldset').disabled = !editable;
     el('saveSite').hidden = !editable;
     el('saveSite').textContent = id ? '変更を共有' : '職員に共有';
@@ -606,9 +640,15 @@
     if (pending.length && !confirm('選択した写真を職員全員に共有します。該当の枠にある写真は上書きされます。よろしいですか？')) return;
     const id = selected;
     const ref = id ? doc(sites,id) : doc(sites);
+    if (report.elements.kind.value==='その他' && !el('custom').value.trim() &&
+        !(records.get(id)?.kind==='その他' && !records.get(id).custom)) {
+      el('custom').focus();
+      return notice.textContent='その他の内容を入力してください。';
+    }
     const note = packedNote();
     if (note.length>300) return notice.textContent='発生日・災害名を含めた保存上限を'+(note.length-300)+'文字超えています。メモを短くしてください。';
     const fields = {...Object.fromEntries(new FormData(report)),note,updated:serverTimestamp()};
+    if (fields.kind.startsWith('舗装')) fields.kind='道路損傷';
     lock(true);
     notice.textContent = '現場情報を保存中…';
     try {
