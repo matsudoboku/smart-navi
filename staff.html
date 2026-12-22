@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>Smart Navi 職員試験版</title>
+<link rel="manifest" href="./staff.webmanifest">
+<meta name="theme-color" content="#1359ce">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="職員ナビ">
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./service-worker.js').catch(() => console.warn('ホーム画面用の登録に失敗しました'));
+}
+</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
