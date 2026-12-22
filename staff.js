@@ -422,37 +422,70 @@
     task(()=>buildReport(rows));
   };
   // Match the image overlay's Web Mercator projection, regardless of the live map view.
-  function locationPlan(frame,d) {
+  async function locationPlan(frame,d) {
     const {image,bounds}=window.reportMap;
     const position=L.latLng(d.lat,d.lng);
-    if (!bounds.contains(position) || !image.naturalWidth) {
-      frame.textContent='町道図の範囲外または読込不可。緯度・経度をご参照ください。';
+    if (!bounds.contains(position)) {
+      frame.textContent='町道図の範囲外です。緯度・経度をご参照ください。';
       return;
     }
-    const project=p=>L.CRS.EPSG3857.latLngToPoint(p,16);
-    const start=project(bounds.getNorthWest());
-    const size=project(bounds.getSouthEast()).subtract(start);
-    const offset=project(position).subtract(start);
-    const w=800,h=510;
     const canvas=document.createElement('canvas');
+    const w=800,h=510;
     canvas.width=w; canvas.height=h;
-    const ctx=canvas.getContext('2d');
-    const scale=image.naturalWidth/size.x;
-    const width=Math.min(1050,image.naturalWidth);
-    const height=width*h/w;
-    const x=offset.x*scale, y=offset.y*image.naturalHeight/size.y;
-    const left=Math.max(0,Math.min(image.naturalWidth-width,x-width/2));
-    const top=Math.max(0,Math.min(image.naturalHeight-height,y-height/2));
-    ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
-    ctx.drawImage(image,left,top,width,height,0,0,w,h);
-    const px=(x-left)*w/width,py=(y-top)*h/height;
-    ctx.beginPath();ctx.arc(px,py,23,0,2*Math.PI);
-    ctx.strokeStyle='white';ctx.lineWidth=12;ctx.stroke();
-    ctx.strokeStyle='#cb1f36';ctx.lineWidth=7;ctx.stroke();
-    ctx.beginPath();ctx.arc(px,py,6,0,2*Math.PI);ctx.fillStyle='#cb1f36';ctx.fill();
-    const source=document.createElement('figcaption');
-    source.textContent='町道図　｜　赤丸が登録地点　・　上が北';
-    frame.append(canvas,source);
+    try {
+      await image.decode();
+      const project=p=>L.CRS.EPSG3857.latLngToPoint(p,16);
+      const start=project(bounds.getNorthWest());
+      const size=project(bounds.getSouthEast()).subtract(start);
+      const offset=project(position).subtract(start);
+      const x=offset.x*image.naturalWidth/size.x;
+      const y=offset.y*image.naturalHeight/size.y;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      let px,py,drawn=false;
+      // Check for map detail before drawing the marker. Widen the crop in blank margins.
+      for (const width of [1050,2100,4200,8200]) {
+        const height=width*h/w;
+        const left=Math.max(0,Math.min(image.naturalWidth-width,x-width/2));
+        const top=Math.max(0,Math.min(image.naturalHeight-height,y-height/2));
+        ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
+        ctx.drawImage(image,left,top,width,height,0,0,w,h);
+        const pixels=ctx.getImageData(0,0,w,h).data;
+        let ink=0;
+        for (let i=0;i<pixels.length;i+=4) if (pixels[i+1]<225) ink++;
+        if (ink<1500) continue;
+        px=(x-left)*w/width;
+        py=(y-top)*h/height;
+        drawn=true;
+        break;
+      }
+      if (!drawn) throw Error('empty map');
+      ctx.beginPath();ctx.arc(px,py,23,0,2*Math.PI);
+      ctx.strokeStyle='white';ctx.lineWidth=12;ctx.stroke();
+      ctx.strokeStyle='#cb1f36';ctx.lineWidth=7;ctx.stroke();
+      ctx.beginPath();ctx.arc(px,py,6,0,2*Math.PI);ctx.fillStyle='#cb1f36';ctx.fill();
+
+      // Put the north arrow on the opposite side from the site.
+      ctx.translate(px>w/2 ? 48 : w-48,16);
+      ctx.fillStyle='rgba(255,255,255,.94)';ctx.fillRect(-36,0,72,122);
+      ctx.fillStyle=ctx.strokeStyle='#142e50';
+      ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.fillText('N',0,33);
+      ctx.beginPath();ctx.moveTo(0,43);ctx.lineTo(23,108);ctx.lineTo(0,94);ctx.lineTo(-23,108);ctx.closePath();
+      ctx.lineWidth=4;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(0,43);ctx.lineTo(0,94);ctx.lineTo(-23,108);ctx.fill();
+
+      // Mobile print engines can lose the canvas backing store during print layout.
+      const plan=new Image();
+      plan.alt='位置図（赤丸が登録地点、上が北）';
+      plan.src=canvas.toDataURL('image/png');
+      await plan.decode();
+      const source=document.createElement('figcaption');
+      source.textContent='町道図　｜　赤丸が登録地点　・　上が北';
+      frame.append(plan,source);
+    } catch {
+      frame.textContent='位置図を取得できません。地図の読み込み後に報告書を再作成してください。';
+    } finally {
+      canvas.width=canvas.height=0;
+    }
   }
 
   async function buildReport(rows,idToPrint=null) {
@@ -489,7 +522,7 @@
         facts.append(key,text);
       }
       entry.querySelector('p').textContent=d.note || '—';
-      locationPlan(entry.querySelector('figure'),d);
+      await locationPlan(entry.querySelector('figure'),d);
       const gallery=entry.querySelector('.gallery');
       const results=await readPhotos(id);
       for (const [i,result] of results.entries()) {
