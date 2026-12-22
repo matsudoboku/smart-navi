@@ -421,45 +421,102 @@
     if (!confirm('絞り込み結果の全'+rows.length+'件を写真付きで出力します。削除用の選択は反映しません。画像データは最大約'+Math.ceil(rows.length*0.93)+'MBの通信が発生します。')) return;
     task(()=>buildReport(rows));
   };
+  // Match the image overlay's Web Mercator projection, regardless of the live map view.
+  function locationPlan(frame,d) {
+    const {image,bounds}=window.reportMap;
+    const position=L.latLng(d.lat,d.lng);
+    if (!bounds.contains(position) || !image.naturalWidth) {
+      frame.textContent='町道図の範囲外または読込不可。緯度・経度をご参照ください。';
+      return;
+    }
+    const project=p=>L.CRS.EPSG3857.latLngToPoint(p,16);
+    const start=project(bounds.getNorthWest());
+    const size=project(bounds.getSouthEast()).subtract(start);
+    const offset=project(position).subtract(start);
+    const w=800,h=510;
+    const canvas=document.createElement('canvas');
+    canvas.width=w; canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    const scale=image.naturalWidth/size.x;
+    const width=Math.min(1050,image.naturalWidth);
+    const height=width*h/w;
+    const x=offset.x*scale, y=offset.y*image.naturalHeight/size.y;
+    const left=Math.max(0,Math.min(image.naturalWidth-width,x-width/2));
+    const top=Math.max(0,Math.min(image.naturalHeight-height,y-height/2));
+    ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
+    ctx.drawImage(image,left,top,width,height,0,0,w,h);
+    const px=(x-left)*w/width,py=(y-top)*h/height;
+    ctx.beginPath();ctx.arc(px,py,23,0,2*Math.PI);
+    ctx.strokeStyle='white';ctx.lineWidth=12;ctx.stroke();
+    ctx.strokeStyle='#cb1f36';ctx.lineWidth=7;ctx.stroke();
+    ctx.beginPath();ctx.arc(px,py,6,0,2*Math.PI);ctx.fillStyle='#cb1f36';ctx.fill();
+    const source=document.createElement('figcaption');
+    source.textContent='町道図　｜　赤丸が登録地点　・　上が北';
+    frame.append(canvas,source);
+  }
+
   async function buildReport(rows,idToPrint=null) {
-      clearSheet();
-      reportId=idToPrint;
-      el('returnList').textContent=reportId?'現場に戻る':'一覧に戻る';
-      el('pages').classList.toggle('single',!!reportId);
-      const pages=el('pages');
-      let failures=0;
-      const titles=new Set(rows.map(([,d])=>d.event));
-      const title=document.createElement('h2');
-      title.textContent=reportId?'現場報告書':(titles.size===1?rows[0][1].event:'')+' 現場記録一覧（'+rows.length+'件）';
-      pages.append(title);
-      for (const [id,d] of rows) {
-        el('batchResult').textContent='帳票作成中 '+pages.childElementCount+' / '+rows.length;
-        const entry=document.createElement('article');
-        entry.innerHTML='<h3></h3><p></p><div></div>';
-        entry.firstChild.textContent=pages.childElementCount+'. '+[d.day,d.event,d.kind,d.state].filter(Boolean).join('　');
-        entry.children[1].textContent='緯度 '+d.lat.toFixed(6)+'　経度 '+d.lng.toFixed(6)+'\n'+d.note;
-        if (reportId) {
-          entry.firstChild.textContent=d.kind+'　'+d.state;
-          entry.children[1].textContent=['発生日　'+d.day,'災害名・案件名　'+d.event,
-            '緯度　'+d.lat.toFixed(6)+'　経度　'+d.lng.toFixed(6),'メモ　'+d.note].join('\n');
-        }
-        for (const result of await readPhotos(id)) {
-          if (result.status==='rejected') { failures++; entry.lastChild.append('写真取得失敗 '); }
-          else if (result.value) {
-            const img=new Image();
-            img.src=URL.createObjectURL(result.value);
-            entry.lastChild.append(img);
-            try { await img.decode(); } catch { failures++; img.alt='画像表示失敗'; }
-          }
-        }
-        pages.append(entry);
+    clearSheet();
+    reportId=idToPrint;
+    el('returnList').textContent=reportId?'現場に戻る':'一覧に戻る';
+    const pages=el('pages');
+    pages.classList.toggle('single',!!reportId);
+    const issued=new Date().toLocaleDateString('ja-JP');
+    for (const [index,[id,d]] of rows.entries()) {
+      el('batchResult').textContent='帳票作成中 '+(index+1)+' / '+rows.length;
+      const entry=document.createElement('article');
+      entry.innerHTML=`
+        <div class="folio"><b>SMART NAVI　 /　 現場記録</b><span></span></div>
+        <h2>現場報告書</h2>
+        <div class="overview">
+          <section><h3>01　現場概要</h3><dl></dl></section>
+          <section><h3>02　位置図</h3><figure></figure></section>
+        </div>
+        <h3>03　現場メモ</h3><p></p>
+        <h3>04　現場写真</h3><div class="gallery"></div>`;
+      entry.querySelector('.folio span').textContent='出力日 '+issued+'　　'+(index+1)+' / '+rows.length;
+      const facts=entry.querySelector('dl');
+      for (const [label,value] of [['発生日',d.day],['案件名',d.event],['種別',d.kind],['対応状況',d.state],['緯度',d.lat.toFixed(6)],['経度',d.lng.toFixed(6)]]) {
+        const key=document.createElement('dt'),text=document.createElement('dd');
+        key.textContent=label;
+        text.textContent=value || '—';
+        facts.append(key,text);
       }
-      el('batchResult').textContent='';
-      if (failures) title.append(' ※写真の取得・表示失敗 '+failures+'枠');
-      (reportId ? dialog : el('sites')).close();
-      sheet.hidden=false;
-      sheet.scrollTop=0;
-      document.body.classList.add('printing');
+      entry.querySelector('p').textContent=d.note || '—';
+      locationPlan(entry.querySelector('figure'),d);
+      const gallery=entry.querySelector('.gallery');
+      const results=await readPhotos(id);
+      for (const [i,result] of results.entries()) {
+        if (result.status==='fulfilled' && !result.value) continue;
+        const frame=document.createElement('figure');
+        const caption=document.createElement('figcaption');
+        caption.textContent='写真 '+(i+1);
+        frame.append(caption);
+        gallery.append(frame);
+        if (result.status==='fulfilled') {
+          const img=new Image();
+          img.src=URL.createObjectURL(result.value);
+          frame.prepend(img);
+          try {
+            await img.decode();
+            if (img.naturalHeight>img.naturalWidth) frame.className='portrait';
+            continue;
+          } catch { img.hidden=true; }
+        }
+        caption.textContent+='　取得失敗（再作成してください）';
+      }
+      const count=gallery.childElementCount;
+      if (!count) gallery.textContent='登録写真なし';
+      const portraits=gallery.querySelectorAll('.portrait').length;
+      gallery.classList.add(count===1?'solo':count===3 ? (portraits===3?'vertical':portraits?'mixed':'trio') : 'pair');
+      if (count===3 && portraits && portraits<3) gallery.querySelector('.portrait').classList.add('featured');
+      pages.append(entry);
+    }
+    el('batchResult').textContent='';
+    (reportId ? dialog : el('sites')).close();
+    sheet.hidden=false;
+    sheet.scrollTop=0;
+    document.body.classList.add('printing');
   }
   window.openSite = (lat,lng,id = null) => {
     const data = records.get(id);

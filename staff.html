@@ -372,22 +372,49 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 #sheet {position:fixed;inset:0;overflow:auto;background:white;z-index:6000;padding:14px;}
 #sheet header {position:sticky;top:0;background:white;display:flex;justify-content:space-between;}
 #sheet button {border:0;background:var(--blue);color:white;border-radius:10px;padding:14px;}
-#pages article {border:1px solid #a4b2c6;padding:10px;margin:10px 0;break-inside:avoid;}
-#pages {overflow-wrap:anywhere;}
-#pages p {white-space:pre-wrap;}
-#pages img {width:32%;height:clamp(90px,21vw,210px);object-fit:contain;}
 #site #printOne {background:#e5f0ff;color:#154da9;font-weight:bold;}
-#pages.single h2 {border-bottom:3px solid #164886;padding-bottom:12px;}
-#pages.single article {border:none;padding:0;}
-#pages.single p {line-height:1.8;}
-#pages.single img {width:100%;height:auto;max-height:34vh;display:block;margin:8px auto;}
+#sheet {background:#e5ebf0;}
+#sheet header {max-width:790px;margin:auto;padding:8px;z-index:2;}
+#pages {color:#182f44;overflow-wrap:anywhere;}
+#pages article {max-width:790px;background:white;padding:4%;margin:12px auto;box-sizing:border-box;}
+#pages .folio {display:flex;justify-content:space-between;color:#166567;font-size:.85em;border-bottom:3px solid;padding-bottom:8px;}
+#pages h2 {margin:10px 0;font-size:1.85em;letter-spacing:.16em;}
+#pages h3 {font-size:1.05em;padding-left:9px;border-left:4px solid #147b79;margin:12px 0 8px;}
+.overview,.gallery {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+#pages dl {margin:0;display:grid;grid-template-columns:5.7em 1fr;}
+#pages :is(dt,dd) {padding:6px;margin:0;border-bottom:1px solid #c5d1db;}
+#pages dt {background:#edf4f6;color:#355466;font-weight:bold;}
+#pages p {white-space:pre-wrap;line-height:1.6;margin:0;padding:8px;border:1px solid #c5d1db;}
+#pages figure {margin:0;min-width:0;break-inside:avoid;}
+#pages canvas {width:100%;height:auto;display:block;border:1px solid #c5d1db;box-sizing:border-box;}
+#pages figcaption {text-align:center;font-weight:bold;color:#425969;font-size:.85em;margin-top:4px;}
+.gallery img {display:block;width:100%;height: min(32vw,235px);object-fit:contain;background:#f0f3f6;}
+.gallery.solo {grid-template-columns:1fr;}
+.gallery.solo img {height:min(64vw,420px);}
+.gallery.vertical {grid-template-columns:repeat(3,minmax(0,1fr));}
+.gallery.trio figure:first-child {grid-column:1/-1;}
+
+@media screen and (max-width:600px) {
+  .overview,.gallery,.gallery.vertical {display:block;}
+  .gallery img {height:auto;max-height:62vh;}
+  .gallery figure {margin-bottom:14px!important;}
+}
+@page {size:A4 portrait;margin:12mm;}
 @media print {
-  #pages.single img {height:52mm;max-height:none;}
-  #pages.single article {break-inside:auto;}
   body.printing {display:block;height:auto;overflow:visible;}
   body.printing > :not(#sheet),#sheet header {display:none!important;}
-  #sheet {position:static;padding:0;overflow:visible;font-size:10pt;}
-  #pages img {height:48mm;}
+  #sheet {position:static;padding:0;overflow:visible;font-size:10pt;background:white;}
+  #pages article {margin:0;padding:0;max-width:none;print-color-adjust:exact;}
+  #pages article+article {break-before:page;}
+  #pages h3 {break-after:avoid;}
+  #pages .overview {break-inside:avoid;}
+  .gallery {gap:3mm;}
+  .gallery img {height:57mm;}
+  .gallery.trio figure:first-child img {height:66mm;}
+  .gallery.solo img {height:116mm;}
+  .gallery.pair img,.gallery.vertical img {height:88mm;}
+  .gallery.mixed figure.featured {grid-row:1/3;grid-column:1;}
+  .gallery.mixed figure.featured img {height:122mm;}
 }
 </style>
 </head>
@@ -788,6 +815,7 @@ function initMap(){
     "通常地図": osm, "航空写真（Esri）": esri, "航空写真（国土地理院）": gsi, "OpenTopoMap": openTopo, "USGS航空写真": usgsImagery
   },{"町道図": overlayMap}).addTo(map);
 
+  window.reportMap = {image:overlayMap.getElement(),bounds:L.latLngBounds(bounds)};
   document.getElementById("opacitySlider").addEventListener("input", e => overlayMap.setOpacity(e.target.value));
 
 // ===============================
@@ -1744,6 +1772,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js?v=photo1"></script>
-<script src="./staff.js?v=report1"></script>
+<script src="./staff.js?v=report2"></script>
 </body>
 </html>
