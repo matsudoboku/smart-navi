@@ -214,6 +214,11 @@
   window.logout = async () => {
     stopStaff?.();
     stopSites?.();
+    stopNames?.();
+    clearTimeout(retry);
+    clearTimeout(slow);
+    window.removeEventListener('online',watchSites);
+    window.removeEventListener('offline',waiting);
     document.body.style.display = 'none';
     await authApi.signOut(auth);
     location.reload();
@@ -249,7 +254,10 @@
       form.remove();
       form.reset();
       markers = L.layerGroup().addTo(map);
-      stopSites = onSnapshot(sites,{includeMetadataChanges:true}, render, deny);
+      watchSites();
+      window.addEventListener('offline',waiting);
+      window.addEventListener('online',watchSites);
+      watchNames();
     }, deny);
   });
 
@@ -304,11 +312,86 @@
   const checked = new Set();
   const editable = d => role==='admin' || (role==='editor' && d.owner===user.uid);
   const normalize = s => s.normalize('NFKC').toLowerCase().trim();
+  const names = new Map(), lookedUp = new Set();
+  let stopNames, namesReady=false, namesFailed=false;
+  function ownerLabel(uid) {
+    return names.get(uid) || (namesFailed ? '取得できません' : !namesReady ? '確認中…' :
+      uid===user.uid ? '自分（氏名未設定）' : '氏名未設定');
+  }
+  function showOwner(uid) {
+    el('ownerName').textContent=ownerLabel(uid);
+    const edit=el('editOwner');
+    edit.hidden=role!=='admin' || !namesReady;
+    edit.onclick=async () => {
+      const value=prompt('この職員の全現場に表示する登録者名（50文字以内）',names.get(uid)||'')?.trim();
+      if (!value) return;
+      if (value.length>50) return alert('50文字以内で入力してください。');
+      try { await setDoc(doc(db,'displayNames',uid),{name:value}); }
+      catch { alert('登録者名を保存できませんでした。通信と権限を確認してください。'); }
+    };
+  }
+  function watchNames() {
+    stopNames=onSnapshot(collection(db,'displayNames'),{includeMetadataChanges:true},snap=>{
+      if (snap.metadata.fromCache && !namesReady) return;
+      namesReady=true;
+      names.clear();
+      for (const item of snap.docs) names.set(item.id,item.data().name);
+      if (dialog.open) showOwner(records.get(selected)?.owner || user.uid);
+      fillNames();
+    },()=>{
+      namesFailed=true;
+      if (dialog.open) showOwner(records.get(selected)?.owner || user.uid);
+    });
+  }
+  function fillNames() {
+    if (!namesReady || role!=='admin' || !navigator.onLine) return;
+    for (const {owner} of records.values()) {
+      if (names.has(owner) || lookedUp.has(owner) || !/^[\w-]{1,128}$/.test(owner)) continue;
+      lookedUp.add(owner);
+      // Copy only approved names, never overwrite an administrator's correction.
+      dbApi.runTransaction(db,async tx=>{
+        const ref=doc(db,'displayNames',owner);
+        if ((await tx.get(ref)).exists()) return;
+        const app=(await tx.get(doc(db,'applications',owner))).data();
+        if (app?.status==='approved' && app.name?.trim()) tx.set(ref,{name:app.name.trim()});
+      }).catch(()=>lookedUp.delete(owner));
+    }
+  }
+  let synced=false, retry, slow;
+  function status(text,state='loading') {
+    for (const id of ['sync','listSync']) {
+      el(id).dataset.sync=state;
+      el(id).textContent=text;
+    }
+  }
+  function waiting() {
+    clearTimeout(slow);
+    if (!navigator.onLine) return status('オフライン・再接続待ち','error');
+    status(synced?'再接続中…':'現場情報を読み込み中…');
+    slow=setTimeout(()=>status('通信を確認中・再接続中…','error'),10000);
+  }
+  function watchSites() {
+    clearTimeout(retry);
+    stopSites?.();
+    waiting();
+    stopSites=onSnapshot(sites,{includeMetadataChanges:true},render,err=>{
+      clearTimeout(slow);
+      if (['permission-denied','unauthenticated'].includes(err.code)) return deny();
+      status('通信エラー・再接続中…','error');
+      retry=setTimeout(watchSites,30000);
+    });
+  }
   function render(snapshot) {
-    el('sync').textContent = snapshot.metadata.fromCache ? '同期を確認中' : '';
+    const {fromCache,hasPendingWrites}=snapshot.metadata;
+    if (!fromCache && !hasPendingWrites) synced=true;
     records.clear();
     for (const item of snapshot.docs) records.set(item.id,unpack(item.data()));
+    clearTimeout(slow);
+    if (fromCache || !navigator.onLine) waiting();
+    else if (hasPendingWrites) status('変更を送信中…');
+    else status('✓ 同期完了（'+records.size+'件）','done');
     draw();
+    if (!fromCache && !hasPendingWrites) fillNames();
   }
   function draw() {
     const list = el('entries');
@@ -324,6 +407,10 @@
     for (const id of checked) if (!shown.has(id)) checked.delete(id);
     el('siteList').textContent = (term||limit||kind||state||day||mine ? '絞込中 ' : '現場一覧 ') + visible.length+'件';
     el('count').textContent = visible.length+'件表示 / 全'+records.size+'件';
+    if (!synced && !records.size) {
+      el('siteList').textContent='現場一覧';
+      el('count').textContent='';
+    }
     el('batchActions').hidden = !window.canPost;
     el('choose').textContent = choosing ? '選択を終了' : '複数選択';
     el('erase').hidden = el('allVisible').hidden = !choosing;
@@ -363,7 +450,7 @@
       };
       list.append(row);
     }
-    if (!visible.length) list.textContent = records.size ? '条件に合う現場がありません。':'共有中の現場はありません。';
+    if (!visible.length && synced) list.textContent = records.size ? '条件に合う現場がありません。':'共有中の現場はありません。';
   }
   const filters = el('filters');
   filters.onsubmit = e=>e.preventDefault();
@@ -557,7 +644,7 @@
         <h3>04　現場写真</h3><div class="gallery"></div>`;
       entry.querySelector('.folio span').textContent='出力日 '+issued+'　　'+(index+1)+' / '+rows.length;
       const facts=entry.querySelector('dl');
-      for (const [label,value] of [['発生日',d.day],['案件名',d.event],['種別',d.custom||d.kind],['通行規制',d.restriction],['対応状況',d.state],['緯度',d.lat.toFixed(6)],['経度',d.lng.toFixed(6)]]) {
+      for (const [label,value] of [['発生日',d.day],['案件名',d.event],['種別',d.custom||d.kind],['通行規制',d.restriction],['対応状況',d.state],['登録者',names.get(d.owner)||(namesReady?'氏名未設定':'未取得')],['緯度',d.lat.toFixed(6)],['経度',d.lng.toFixed(6)]]) {
         const key=document.createElement('dt'),text=document.createElement('dd');
         key.textContent=label;
         text.textContent=value || '—';
@@ -607,6 +694,7 @@
     position = {lat,lng};
     const editable = window.canPost && (!data || data.owner === user.uid || role === 'admin');
     report.reset();
+    showOwner(data?.owner || user.uid);
     if (data) for (const key of ['kind','state','note','day','incident','restriction','custom']) report.elements[key].value = data[key==='incident'?'event':key];
     customField();
     report.querySelector('fieldset').disabled = !editable;

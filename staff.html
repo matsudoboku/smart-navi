@@ -337,7 +337,11 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 #slots .photo-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 #slots .photo-actions button {padding:10px 2px;font-size:14px;font-weight:bold;}
 #slots .photo-actions button:first-child {background:var(--blue);color:white;}
-#sync:not(:empty) {position:absolute; top:62px; right:8px; background:white; padding:6px; z-index:850; font-size:12px;}
+#sync:not(:empty) {position:absolute; top:62px; right:8px; background:white; padding:6px 10px; z-index:850; font-size:12px; border-radius:10px; box-shadow:var(--lift);pointer-events:none;}
+#sync,#listSync {color:#925000;font-weight:bold;}
+[data-sync="done"]:is(#sync,#listSync) {color:#07634a;}
+[data-sync="error"]:is(#sync,#listSync) {color:#ac2537;}
+#ownerName {overflow-wrap:anywhere;}
 #review {width:min(360px,80vw); border:0; border-radius:18px; color:var(--ink); max-height:75dvh;}
 #review::backdrop {background:#10264075;}
 #review form {float:right;}
@@ -560,7 +564,7 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
     <button type="reset">条件を解除</button><button type="button" onclick="this.closest('dialog').close()">地図で見る</button>
   </form>
   <small>右上の印　！未対応　… 対応中　✓ 完了</small>
-  <p id="count"></p><button id="printList">写真付き一覧を印刷・PDF保存</button>
+  <p id="listSync" role="status"></p><p id="count"></p><button id="printList">写真付き一覧を印刷・PDF保存</button>
   <div id="batchActions" hidden>
     <button id="choose">複数選択</button><button id="allVisible" hidden>表示分を全選択</button>
     <button id="erase" hidden>選択した現場を削除</button>
@@ -575,6 +579,7 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
     <button class="dismiss" type="button" onclick="this.closest('dialog').close()">閉じる</button>
     <h3>現場情報</h3>
     <p id="point"></p>
+    <p>登録者　<span id="ownerName"></span> <button type="button" hidden id="editOwner">登録者名を設定</button></p>
     <button type="button" id="printOne">この現場の報告書を作成</button>
     <fieldset>
       <label>発生日（任意）<input id="day" type="date"></label>
@@ -1807,6 +1812,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js?v=photo1"></script>
-<script src="./staff.js?v=login2"></script>
+<script src="./staff.js?v=sync1"></script>
 </body>
 </html>

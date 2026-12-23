@@ -60,6 +60,15 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/applications/$(uid)).data.status == 'approved'
         && get(/databases/$(database)/documents/applications/$(uid)).data.email == request.resource.data.email;
     }
+    // Only the display name is shared. Applications and staff records stay private.
+    match /displayNames/{uid} {
+      allow read: if allowed();
+      allow create, update: if admin()
+        && exists(/databases/$(database)/documents/staff/$(uid))
+        && request.resource.data.keys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50;
+    }
     match /sites/{id} {
       allow read: if allowed();
       allow create: if allowed() && member() != 'viewer' && id.matches('[a-zA-Z0-9]{20}')
