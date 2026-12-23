@@ -439,11 +439,11 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 <body>
 
 <div id="loginScreen">
-  <form class="login-box" onsubmit="event.preventDefault()">
+  <form class="login-box" method="post" autocomplete="on" onsubmit="event.preventDefault()">
     <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 11 3h2l8 18-9-5z"/></svg></span><h3>Smart Navi</h3><label id="loginTitle" for="email">職員ログイン（試験版）</label>
-    <input type="email" required id="email" autocomplete="username" placeholder="メールアドレス" aria-label="メールアドレス">
-    <input type="password" required id="pw" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
-    <button type="submit" disabled>ログイン</button>
+    <input type="email" required id="email" name="username" autocomplete="username" placeholder="メールアドレス" aria-label="メールアドレス">
+    <input type="password" required id="pw" name="password" enterkeyhint="done" autocomplete="current-password" aria-label="パスワード" placeholder="パスワード">
+    <button type="button" id="loginButton" disabled>ログイン</button>
     <button type="button" id="resetPassword" disabled style="background:white;color:#1359ce;margin-top:4px;font-size:14px">パスワードを再設定</button>
     <button id="join" type="button" disabled>新規利用申請</button>
     <section id="applicant" hidden>
@@ -1807,6 +1807,6 @@ function initMap(){
 
 </script>
 <script src="./staff-config.js?v=photo1"></script>
-<script src="./staff.js?v=fields1"></script>
+<script src="./staff.js?v=login2"></script>
 </body>
 </html>

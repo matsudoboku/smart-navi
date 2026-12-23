@@ -20,7 +20,7 @@
   const records = new Map();
   const endpoint = config.photoEndpoint;
   const photosEnabled = /^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/(?:site-photo|swift-action)$/.test(endpoint);
-  const button = form.querySelector('button[type=submit]');
+  const button = el('loginButton');
   const reset = el('resetPassword');
   function authError(err) {
     const code = /^auth\/[a-z-]+$/.test(err?.code) ? err.code : 'unknown';
@@ -186,9 +186,17 @@
       }, () => { list.textContent = '一覧を取得できません。Firestoreのルール更新と権限をご確認ください。'; });
     };
   }
+  // Only a deliberate activation of the button may submit autofilled credentials.
+  let explicitSubmit = false;
+  button.onclick = event => {
+    if (!event.isTrusted || button.disabled) return;
+    explicitSubmit = true;
+    try { form.requestSubmit(); }
+    finally { explicitSubmit = false; }
+  };
   form.onsubmit = async event => {
     event.preventDefault();
-    if (button.disabled) return;
+    if (!explicitSubmit || button.disabled) return;
     reset.disabled = button.disabled = true;
     join.disabled = true;
     error('認証中…');
@@ -237,8 +245,9 @@
       role = next;
       if (role === 'admin') setupReview();
       window.canPost = role !== 'viewer';
-      form.reset();
       startApp();
+      form.remove();
+      form.reset();
       markers = L.layerGroup().addTo(map);
       stopSites = onSnapshot(sites,{includeMetadataChanges:true}, render, deny);
     }, deny);
