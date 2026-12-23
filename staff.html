@@ -278,7 +278,13 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 #quickSearch button,#settings form button {display:grid;place-items:center; width:44px; height:44px; border:0; border-radius:13px; background:var(--blue); color:white;}
 #quickSearch button:disabled {opacity:.45;}
 .tabs {display:none; order:2; background:white; border-radius:0; padding:6px max(4px,calc((100% - 660px)/2)) calc(6px + env(safe-area-inset-bottom)); box-shadow:0 -2px 15px #152b451a; z-index:2100;}
-.ready:not(.expanded) .tabs {display:flex;}
+@media screen {
+  body.ready {
+    position:fixed; inset:var(--screen-top,0px) 0 auto;
+    height:100vh; height:var(--screen-height,100dvh); box-sizing:border-box;
+  }
+  body.ready:not(.expanded) > .tabs {display:flex; flex:none; position:relative;}
+}
 .tabs .tab-btn {background:white; color:#546782; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:clamp(11px,3vw,13px); min-height:56px; border-radius:14px; padding:4px 0;}
 .tabs .active {background:#e7f1ff; color:#074fba; box-shadow:none;}
 #settings {width:min(340px,82vw); border:0; border-radius:22px; padding:20px; color:var(--ink); box-shadow:var(--lift); max-height:78dvh;}
@@ -695,7 +701,22 @@ button:focus-visible,input:focus-visible {outline:3px solid #30a5f5; outline-off
 
 <script>
 
+function fitStaffScreen(){
+  const view = window.visualViewport;
+  const height = view?.height || window.innerHeight;
+  if (height <= 0) return;
+  document.body.style.setProperty('--screen-height', Math.floor(height) + 'px');
+  document.body.style.setProperty('--screen-top', (view?.offsetTop || 0) + 'px');
+}
+
 function startApp(){
+  document.activeElement?.blur();
+  fitStaffScreen();
+  window.visualViewport?.addEventListener('resize', fitStaffScreen);
+  window.visualViewport?.addEventListener('scroll', fitStaffScreen);
+  window.addEventListener('resize', fitStaffScreen);
+  window.addEventListener('pageshow', fitStaffScreen);
+  document.addEventListener('visibilitychange', fitStaffScreen);
   document.getElementById("loginScreen").style.display = "none";
   document.querySelector(".top-header").style.display = "flex";
   document.getElementById("map-container").style.display = "block";
